@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+use core::time::Duration;
+
 const EVENTSSHPHLDSET: u16 = 0x0012;
 const EVENTSSHPHLDCLR: u16 = 0x0013;
 const INTENEVENTSSHPHLDSET: u16 = 0x0014;
@@ -8,7 +10,9 @@ const GPIOMODE1: u16 = 0x0601;
 const GPIOPUEN1: u16 = 0x060b;
 const GPIOPDEN1: u16 = 0x0610;
 const GPIOOPENDRAIN1: u16 = 0x0615;
+const SHPHLDSTATUS: u16 = 0x0b05;
 const SHPHLD_PRESS: u8 = 1;
+const SHPHLD_PIN_HIGH: u8 = 1;
 const GPIO_INTERRUPT_OUTPUT: u8 = 5;
 
 trait Registers {
@@ -36,6 +40,18 @@ fn take_shphld_press<B: Registers>(bus: &mut B) -> Result<bool, B::Error> {
     Ok(true)
 }
 
+fn wait_shphld_release<B: Registers>(
+    bus: &mut B,
+    mut now: impl FnMut() -> u32,
+    mut wait: impl FnMut(),
+) -> Result<Duration, B::Error> {
+    let start = now();
+    while bus.read(SHPHLDSTATUS)? & SHPHLD_PIN_HIGH == 0 {
+        wait();
+    }
+    Ok(Duration::from_millis(u64::from(now().wrapping_sub(start))))
+}
+
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 mod i2c;
 
@@ -47,7 +63,7 @@ pub use hardware::Pmic;
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 mod hardware {
-    use super::{Error, i2c::I2c};
+    use super::{Duration, Error, i2c::I2c};
     use bitbox_mcu_stm32u5::pac::{EXTI, Interrupt, interrupt};
     use core::sync::atomic::{AtomicBool, Ordering};
     use cortex_m::peripheral::NVIC;
@@ -89,6 +105,14 @@ mod hardware {
             }
             result
         }
+
+        pub fn wait_shphld_release(&mut self) -> Result<Duration, Error> {
+            super::wait_shphld_release(
+                &mut self.bus,
+                || unsafe { bitbox_platform_stm32u5_sys::HAL_GetTick() },
+                || unsafe { bitbox_platform_stm32u5_sys::HAL_Delay(10) },
+            )
+        }
     }
 
     #[interrupt]
@@ -103,19 +127,22 @@ mod hardware {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::Cell;
 
     struct MockRegisters {
-        values: [u8; 0x616],
+        values: [u8; 0x0b06],
         fail_read: bool,
         fail_write: Option<u16>,
+        held_for_reads: usize,
     }
 
     impl MockRegisters {
         fn new() -> Self {
             Self {
-                values: [0; 0x616],
+                values: [0; 0x0b06],
                 fail_read: false,
                 fail_write: None,
+                held_for_reads: 0,
             }
         }
     }
@@ -126,6 +153,10 @@ mod tests {
         fn read(&mut self, address: u16) -> Result<u8, ()> {
             if self.fail_read {
                 return Err(());
+            }
+            if address == 0x0b05 && self.held_for_reads > 0 {
+                self.held_for_reads -= 1;
+                return Ok(0x80);
             }
             Ok(self.values[usize::from(address)])
         }
@@ -198,5 +229,42 @@ mod tests {
         bus.fail_write = None;
         assert!(take_shphld_press(&mut bus).unwrap());
         assert!(!take_shphld_press(&mut bus).unwrap());
+    }
+
+    #[test]
+    fn test_wait_shphld_release() {
+        for polls in [0, 1, 199, 200, 201, 300] {
+            let mut bus = MockRegisters::new();
+            bus.values[0x0b05] = 0x81;
+            bus.held_for_reads = polls;
+            let clock = Cell::new(100);
+            let elapsed =
+                wait_shphld_release(&mut bus, || clock.get(), || clock.set(clock.get() + 10))
+                    .unwrap();
+            assert_eq!(elapsed, Duration::from_millis(polls as u64 * 10));
+            assert_eq!(bus.held_for_reads, 0);
+        }
+    }
+
+    #[test]
+    fn test_wait_shphld_release_tick_wrap() {
+        let mut bus = MockRegisters::new();
+        bus.values[0x0b05] = 1;
+        bus.held_for_reads = 3;
+        let clock = Cell::new(u32::MAX - 19);
+        let elapsed = wait_shphld_release(
+            &mut bus,
+            || clock.get(),
+            || clock.set(clock.get().wrapping_add(10)),
+        )
+        .unwrap();
+        assert_eq!(elapsed, Duration::from_millis(30));
+    }
+
+    #[test]
+    fn test_wait_shphld_release_read_error() {
+        let mut bus = MockRegisters::new();
+        bus.fail_read = true;
+        assert_eq!(wait_shphld_release(&mut bus, || 0, || panic!()), Err(()));
     }
 }

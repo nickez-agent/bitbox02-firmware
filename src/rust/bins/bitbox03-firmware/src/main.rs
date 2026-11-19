@@ -37,6 +37,9 @@ fn main() -> ! {
         loop {
             if pmic.take_shphld_press().unwrap() {
                 log::info!("SHPHLD pressed");
+                if pmic.wait_shphld_release().unwrap() > core::time::Duration::from_secs(2) {
+                    log::info!("long press");
+                }
             }
             cortex_m::asm::wfe();
         }
