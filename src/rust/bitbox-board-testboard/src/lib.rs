@@ -11,6 +11,9 @@ pub mod ffi {
 
 pub mod memory;
 
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+pub mod pmic;
+
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 pub fn init() {
     unsafe {

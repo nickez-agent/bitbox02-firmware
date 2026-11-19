@@ -26,8 +26,22 @@ fn halt() -> ! {
 
 #[entry]
 fn main() -> ! {
-    board::init();
     bitbox_debug::rtt_logger_init!();
+    board::init();
     log::info!("BitBox03 firmware stub");
+
+    #[cfg(feature = "board-testboard")]
+    {
+        let mut pmic = board::pmic::Pmic::init().unwrap();
+        log::info!("nPM1300 SHPHLD interrupt enabled");
+        loop {
+            if pmic.take_shphld_press().unwrap() {
+                log::info!("SHPHLD pressed");
+            }
+            cortex_m::asm::wfe();
+        }
+    }
+
+    #[cfg(not(feature = "board-testboard"))]
     halt()
 }

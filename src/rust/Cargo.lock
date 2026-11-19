@@ -148,6 +148,7 @@ dependencies = [
  "bitbox-board-testboard-sys",
  "bitbox-mcu-stm32u5",
  "bitbox-platform-stm32u5-sys",
+ "cortex-m",
 ]
 
 [[package]]

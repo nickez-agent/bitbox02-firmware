@@ -12,3 +12,4 @@ license = "Apache-2.0"
 bitbox-board-testboard-sys = { path = "../bitbox-board-testboard-sys" }
 bitbox-platform-stm32u5-sys = { path = "../bitbox-platform-stm32u5-sys", features = ["stm32u5g9"] }
 bitbox-mcu-stm32u5 = { path = "../bitbox-mcu-stm32u5", features = ["stm32u5g9"] }
+cortex-m = { workspace = true }
