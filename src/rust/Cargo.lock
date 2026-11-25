@@ -157,6 +157,7 @@ dependencies = [
  "bitbox-board-stm32u5a9j-dk-sys",
  "bitbox-platform-stm32u5",
  "bitbox-platform-stm32u5-sys",
+ "embassy-stm32",
 ]
 
 [[package]]
@@ -178,6 +179,9 @@ name = "bitbox-board-testboard"
 version = "0.1.0"
 dependencies = [
  "bitbox-platform-stm32u5",
+ "bitbox-platform-stm32u5-sys",
+ "embassy-stm32",
+ "log",
 ]
 
 [[package]]
@@ -315,8 +319,11 @@ version = "0.1.0"
 dependencies = [
  "bitbox-mcu-stm32u5",
  "bitbox-platform-stm32u5-sys",
+ "cortex-m",
  "cortex-m-rt",
  "embassy-stm32",
+ "embassy-time",
+ "log",
 ]
 
 [[package]]
@@ -565,10 +572,13 @@ dependencies = [
  "bitbox-board-stm32u5a9j-dk-build",
  "bitbox-board-testboard",
  "bitbox-debug",
+ "bitbox-lvgl",
  "bitbox-mcu-stm32u5",
  "bitbox-platform-stm32u5",
+ "bitbox03",
  "cortex-m",
  "cortex-m-rt",
+ "embedded-alloc",
  "log",
 ]
 
@@ -995,6 +1005,7 @@ dependencies = [
  "embassy-futures",
  "embassy-hal-internal 0.4.0",
  "embassy-sync",
+ "embassy-time",
  "embedded-hal 0.2.7",
  "embedded-hal 1.0.0",
  "embedded-hal-async",
@@ -1002,6 +1013,12 @@ dependencies = [
  "embedded-storage-async",
  "nb 1.1.0",
 ]
+
+[[package]]
+name = "embassy-executor-timer-queue"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2fc328bf943af66b80b98755db9106bf7e7471b0cf47dc8559cd9a6be504cc9c"
 
 [[package]]
 name = "embassy-futures"
@@ -1054,6 +1071,9 @@ dependencies = [
  "embassy-hal-internal 0.5.0",
  "embassy-net-driver",
  "embassy-sync",
+ "embassy-time",
+ "embassy-time-driver",
+ "embassy-time-queue-utils",
  "embassy-usb-driver",
  "embassy-usb-synopsys-otg",
  "embedded-can",
@@ -1106,6 +1126,7 @@ dependencies = [
  "critical-section",
  "document-features",
  "embassy-time-driver",
+ "embassy-time-queue-utils",
  "embedded-hal 0.2.7",
  "embedded-hal 1.0.0",
  "embedded-hal-async",
@@ -1119,6 +1140,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ee71af1b3a0deaa53eaf2d39252f83504c853646e472400b763060389b9fcc9"
 dependencies = [
  "document-features",
+]
+
+[[package]]
+name = "embassy-time-queue-utils"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "168297bf80aaf114b3c9ad589bf38b01b3009b9af7f97cd18086c5bbf96f5693"
+dependencies = [
+ "embassy-executor-timer-queue",
+ "heapless",
 ]
 
 [[package]]
@@ -1142,6 +1173,16 @@ dependencies = [
  "embassy-time",
  "embassy-usb-driver",
  "portable-atomic",
+]
+
+[[package]]
+name = "embedded-alloc"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2db634e07f552215f7a3572dc0a4d29760c637fcea5a8c18d2cc291f782c216c"
+dependencies = [
+ "critical-section",
+ "linked_list_allocator",
 ]
 
 [[package]]
@@ -1447,6 +1488,12 @@ name = "libc"
 version = "0.2.183"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b5b646652bf6661599e1da8901b3b9522896f01e736bad5f723fe7a3a27f899d"
+
+[[package]]
+name = "linked_list_allocator"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b23ac50abb8261cb38c6e2a7192d3302e0836dac1628f6a93b82b4fad185897"
 
 [[package]]
 name = "litrs"
