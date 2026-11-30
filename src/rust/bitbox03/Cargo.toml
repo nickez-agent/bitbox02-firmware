@@ -11,9 +11,18 @@ util = { path = "../util" }
 tracing = { version = "0.1.41", features = ["log"], default-features = false }
 png-decoder = { version="0.2"}
 zeroize = {workspace=true}
+hmac = { workspace = true }
+sha2 = { workspace = true }
+digest = { workspace = true }
+
+[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
+cortex-m = { workspace = true }
 
 [features]
-app-u2f = ["bitbox-hal/app-u2f"]
+app-u2f = ["bitbox-hal/app-u2f", "bitbox02-rust/app-u2f"]
 
 [dev-dependencies]
 async_test = { path = "../async_test" }
+bitbox02-rust = { path = "../bitbox02-rust", features = ["testing"] }
+bitbox-noise = { path = "../bitbox-noise" }
+prost = { version = "0.14.4", default-features = false, features = ["derive"] }

@@ -9,6 +9,9 @@ pub mod display;
 pub mod flash;
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
+pub mod random;
+
+#[cfg(all(target_arch = "arm", target_os = "none"))]
 pub mod touch;
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]

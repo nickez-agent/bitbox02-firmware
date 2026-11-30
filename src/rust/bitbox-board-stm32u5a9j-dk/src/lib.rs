@@ -49,6 +49,7 @@ pub fn init() -> bitbox_platform_stm32u5::Peripherals {
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 pub struct Hardware {
+    pub random: bitbox_platform_stm32u5::random::Random,
     pub display: Result<Display, DisplayError>,
     pub touch: Option<Touch>,
     pub usb: bitbox_platform_stm32u5::usb::Driver<usb::Vbus>,
@@ -69,6 +70,7 @@ pub fn init_hardware(
         .map(|_| Touch::new(p.PE8, p.EXTI8, p.PH5, p.PH4, p.I2C5, TouchInterrupts));
     let usb = usb::new(p.USB_OTG_HS, p.PA12, p.PA11, p.PG1, p.ADC4, usb_out_buffer);
     Hardware {
+        random: bitbox_platform_stm32u5::random::new(p.RNG),
         display,
         touch,
         usb,

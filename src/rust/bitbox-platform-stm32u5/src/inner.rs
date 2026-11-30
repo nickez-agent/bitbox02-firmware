@@ -37,6 +37,7 @@ pub fn init(mut config: embassy_stm32::Config) -> embassy_stm32::Peripherals {
     config.rcc.apb2_pre = APBPrescaler::DIV1;
     config.rcc.apb3_pre = APBPrescaler::DIV1;
     config.rcc.voltage_range = VoltageScale::RANGE1;
+    config.rcc.mux.rngsel = embassy_stm32::rcc::mux::Rngsel::HSI48;
 
     embassy_stm32::rcc::enable_and_reset::<embassy_stm32::peripherals::PWR>();
     if unsafe { ffi::HAL_PWREx_GetSupplyConfig() } == ffi::PWR_LDO_SUPPLY {

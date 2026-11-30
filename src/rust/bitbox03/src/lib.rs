@@ -14,6 +14,9 @@ mod system;
 pub mod timer;
 pub mod ui;
 
+#[cfg(test)]
+mod emulation_tests;
+
 use bitbox_hal as hal;
 use bitbox_lvgl::LvDisplay;
 
@@ -28,13 +31,13 @@ struct BitBox03State {
 }
 
 impl BitBox03State {
-    const fn new() -> Self {
+    fn new(random: random::BitBox03Random) -> Self {
         Self {
             ui: ui::BitBox03Ui::new(),
-            random: random::BitBox03Random {},
+            securechip: securechip::BitBox03SecureChip::new(random.clone()),
+            memory: memory::BitBox03Memory::new(random.clone()),
+            random,
             sd: sd::BitBox03Sd {},
-            securechip: securechip::BitBox03SecureChip {},
-            memory: memory::BitBox03Memory {},
             eeprom: eeprom::BitBox03Eeprom::new(),
             system: system::BitBox03System {},
         }
@@ -57,16 +60,25 @@ impl<T> Singleton<T> {
 // This keeps all constructions pointed at the same state.
 unsafe impl<T> Sync for Singleton<T> {}
 
-static BITBOX03: Singleton<BitBox03State> = Singleton::new(BitBox03State::new());
+static BITBOX03: Singleton<Option<BitBox03State>> = Singleton::new(None);
 
 fn state() -> &'static mut BitBox03State {
     unsafe { &mut *BITBOX03.get() }
+        .as_mut()
+        .expect("BitBox03 HAL not initialized")
 }
 
 #[derive(Copy, Clone, Default)]
 pub struct BitBox03;
 
 impl BitBox03 {
+    /// Development only: wallet storage and secure-chip secrets live in RAM until reboot.
+    pub fn init_emulated(fill_random: impl FnMut(&mut [u8; 32]) + 'static) {
+        let slot = unsafe { &mut *BITBOX03.get() };
+        assert!(slot.is_none(), "BitBox03 HAL already initialized");
+        *slot = Some(BitBox03State::new(random::BitBox03Random::new(fill_random)));
+    }
+
     pub const fn new() -> BitBox03 {
         BitBox03
     }

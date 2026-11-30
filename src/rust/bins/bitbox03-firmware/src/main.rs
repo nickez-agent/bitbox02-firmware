@@ -63,6 +63,8 @@ fn main() -> ! {
 
     // Keep the board-owned backlight and reset outputs alive for the firmware lifetime.
     let hardware = board::init_hardware(peripherals, USB_OUT_BUFFER.init([0; 128]));
+    let mut random = hardware.random;
+    bitbox03::BitBox03::init_emulated(move |out| random.fill_bytes(out));
     let mut touch = hardware.touch;
     let display = match hardware.display {
         Ok(mut driver) => {
@@ -117,6 +119,26 @@ fn main() -> ! {
     EXECUTOR.spawn(async move { usb.run().await }).detach();
     EXECUTOR
         .spawn(async move {
+            use bitbox02_rust::hal::{Hal, Memory};
+            let mut hal = bitbox03::BitBox03::new();
+            let ready = async {
+                bitbox02_rust::secp256k1::init(&mut hal)
+                    .await
+                    .map_err(|_| ())?;
+                // Public test seed. Recreate this RAM-only wallet on every boot.
+                bitbox02_rust::keystore::encrypt_and_store_seed(&mut hal, &[0; 32], "1234")
+                    .await
+                    .map_err(|_| ())?;
+                hal.memory().set_initialized()?;
+                bitbox02_rust::keystore::lock();
+                Ok::<(), ()>(())
+            }
+            .await;
+            if ready.is_err() {
+                log::error!("Development wallet initialization failed");
+                return;
+            }
+            log::warn!("RAM-only development wallet ready; PIN 1234. Do not use real funds.");
             let mut transport =
                 bitbox02_rust::hww::transport::hww_transport::<bitbox03::BitBox03>();
             let mut last_tick = bitbox_platform_stm32u5::tick_ms();

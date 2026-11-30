@@ -181,8 +181,8 @@ impl<Timer: bitbox_hal::timer::Timer> hal::ui::Ui for BitBox03Ui<Timer> {
         core::future::pending::<()>().await;
     }
 
-    fn print_screen(&mut self, _duration: core::time::Duration, _msg: &str) {
-        todo!()
+    fn print_screen(&mut self, _duration: core::time::Duration, msg: &str) {
+        info!("{msg}");
     }
 
     fn switch_to_logo(&mut self) {
@@ -253,7 +253,7 @@ impl<Timer: bitbox_hal::timer::Timer> hal::ui::Ui for BitBox03Ui<Timer> {
     }
 
     async fn insert_sdcard(&mut self) -> Result<(), bitbox_hal::ui::UserAbort> {
-        todo!()
+        Err(bitbox_hal::ui::UserAbort)
     }
 
     async fn menu(

@@ -10,17 +10,18 @@ impl hal::system::System for BitBox03System {
     }
 
     fn reboot(&mut self) -> ! {
-        todo!()
+        #[cfg(all(target_arch = "arm", target_os = "none"))]
+        cortex_m::peripheral::SCB::sys_reset();
+        #[cfg(not(all(target_arch = "arm", target_os = "none")))]
+        loop {
+            core::hint::spin_loop();
+        }
     }
 
     fn reboot_to_bootloader(&mut self) -> ! {
-        todo!()
+        self.reboot()
     }
 
-    fn reset_ble(&mut self) {
-        todo!()
-    }
-    fn communication_timeout_reset(&mut self, _value: i16) {
-        todo!()
-    }
+    fn reset_ble(&mut self) {}
+    fn communication_timeout_reset(&mut self, _value: i16) {}
 }

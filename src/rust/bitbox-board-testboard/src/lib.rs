@@ -46,6 +46,7 @@ pub fn init() -> bitbox_platform_stm32u5::Peripherals {
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 pub struct Hardware {
+    pub random: bitbox_platform_stm32u5::random::Random,
     pub display: Result<Display, DisplayError>,
     pub touch: Option<Touch<usb::SharedI2c>>,
     pub usb: bitbox_platform_stm32u5::usb::Driver<usb::Vbus>,
@@ -91,6 +92,7 @@ pub fn init_hardware(
         Touch::new_with_i2c(p.PB1, p.EXTI1, usb::SharedI2c::new(bus), TouchInterrupts)
     });
     Hardware {
+        random: bitbox_platform_stm32u5::random::new(p.RNG),
         display,
         touch,
         usb,
