@@ -10,6 +10,7 @@ test = false
 bench = false
 
 [features]
+default = ["lottie-demo"]
 board-stm32u5g9j-tb = [
     "dep:bitbox-board-testboard",
     "bitbox-platform-stm32u5/stm32u5g9",

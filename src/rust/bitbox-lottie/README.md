@@ -50,13 +50,15 @@ of `Unlock` at 200×200:
 source ~/.venv/bin/activate
 cargo build --manifest-path src/rust/Cargo.toml -p bitbox03-firmware \
   --target thumbv8m.main-none-eabihf \
-  --features board-stm32u5g9j-tb,lottie-demo,rtt
+  --features board-stm32u5g9j-tb,rtt
 ```
 
 The ELF is `src/rust/target/thumbv8m.main-none-eabihf/debug/bitbox03-firmware`.
-The opt-in demo replaces the normal startup screen with `Unlock` at 200×200 and
-uses a 512 KiB Rust heap (normal firmware keeps its 128 KiB heap). The tlottie
-package is compiled at optimization level 3 in both development and release builds.
+The demo is temporarily enabled by default in `bitbox03-firmware`. It replaces
+the normal startup screen with `Unlock` at 200×200 and uses a 512 KiB Rust heap.
+Pass `--no-default-features` to restore the normal startup screen and 128 KiB heap.
+The tlottie package is compiled at optimization level 3 in both development and
+release builds.
 
 RTT reports parse/widget setup cycles, render mean/worst cycles, mean LVGL timer
 handler cycles, Rust heap live/peak bytes, and a stack watermark. At the configured
@@ -75,7 +77,7 @@ For release size measurements, omit `rtt` (production builds prohibit RTT):
 ```sh
 cargo build --manifest-path src/rust/Cargo.toml -p bitbox03-firmware \
   --target thumbv8m.main-none-eabihf --release \
-  --features board-stm32u5g9j-tb,lottie-demo
+  --features board-stm32u5g9j-tb
 arm-none-eabi-size src/rust/target/thumbv8m.main-none-eabihf/release/bitbox03-firmware
 ```
 
