@@ -1,4 +1,4 @@
-# Lottie prototype
+# Lottie renderer
 
 `Animation` isolates the UI from tlottie's composition and renderer APIs. It parses
 JSON once and renders into caller-owned premultiplied `0xAARRGGBB` pixels. The
@@ -6,17 +6,24 @@ prototype accepts output sizes up to 256×256 and applies smaller parsing limits
 Rendering still uses upstream's rendering limits; these are not a guaranteed
 embedded heap budget. Use approved assets measured at their intended size.
 
-`bitbox-lvgl` exposes `BitboxLottie` behind its `lottie` feature. The widget owns a
+`bitbox-lvgl` always exposes `BitboxLottie`. The widget owns a
 fixed-size pixel buffer, retains it until LVGL deletes the canvas, and invalidates
 the canvas after each new frame. Call `advance(elapsed_ms)` on the UI thread
 between LVGL refreshes. It loops, skips elapsed frames, and avoids redrawing the
-same frame. No hardware acceleration is used.
+same frame. `advance_once(elapsed_ms)` stops on the last frame and reports completion.
+No hardware acceleration is used.
 
 `fixtures/unlock.json` was extracted from the user-provided `~/Unlock.lottie`
 (`animations/12345.json`). It is 200×200, 60 FPS, and 181 frames. The archive is
 unpacked at development time; firmware does not include a ZIP decoder. The other
 two fixtures are synthetic: translation with transparency, and rotating curves
 with a gradient and stroke.
+
+BitBox03 uses `bitbox03/animations/unlock.json`, a copy of the supplied animation
+with white strokes and fills. Its unlock screen has an opaque black background.
+The HWW unlock workflow creates the lock paused on its first frame during
+PIN/passphrase entry, then plays it once while unlocking the BIP39 wallet.
+Completion or cancellation restores the prior screen and releases the animation.
 
 Run these commands from the repository root after `./scripts/bootstrap-cargo-config`.
 
@@ -44,7 +51,7 @@ of `Unlock` at 200×200:
 | Pixel buffer | 160,000 bytes |
 | Mean / worst frame time on this host | 52.4 / 212.4 µs |
 
-## U5G9 display and instrumentation
+## U5G9 firmware
 
 ```sh
 source ~/.venv/bin/activate
@@ -54,23 +61,10 @@ cargo build --manifest-path src/rust/Cargo.toml -p bitbox03-firmware \
 ```
 
 The ELF is `src/rust/target/thumbv8m.main-none-eabihf/debug/bitbox03-firmware`.
-The demo is temporarily enabled by default in `bitbox03-firmware`. It replaces
-the normal startup screen with `Unlock` at 200×200 and uses a 512 KiB Rust heap.
-Pass `--no-default-features` to restore the normal startup screen and 128 KiB heap.
-The tlottie package is compiled at optimization level 3 in both development and
-release builds.
-
-RTT reports parse/widget setup cycles, render mean/worst cycles, mean LVGL timer
-handler cycles, Rust heap live/peak bytes, and a stack watermark. At the configured
-160 MHz, divide cycles by 160,000 for milliseconds. LVGL time includes any display
-presentation wait; cycle measurements include interrupts. Frame counts describe
-rendered updates, not guaranteed display FPS. LVGL's separate C heap is excluded
-from Rust heap counts.
-
-The stack watermark starts before widget creation, not at reset. It paints only
-unused stack below the current MSP with a 1 KiB guard. It includes later UI and
-interrupt activity and has at least that guard's baseline overestimate; it is an
-estimate, not proof of a worst-case stack bound.
+Firmware starts with the normal UI and uses a 512 KiB Rust heap to accommodate
+the unlock animation. Lottie is always available through `bitbox-lvgl`;
+RTT logging is selected separately with `rtt`. The tlottie package is compiled
+at optimization level 3 in both development and release builds.
 
 For release size measurements, omit `rtt` (production builds prohibit RTT):
 
@@ -81,35 +75,24 @@ cargo build --manifest-path src/rust/Cargo.toml -p bitbox03-firmware \
 arm-none-eabi-size src/rust/target/thumbv8m.main-none-eabihf/release/bitbox03-firmware
 ```
 
-Hardware frame times, actual heap consumption, and stack measurements require
-running this ELF on the board. The host benchmark does not establish those values.
-
-Release ELF sizes for `board-stm32u5g9j-tb`, without RTT:
-
-| Build | `.text` + `.data` | `.bss` |
-| --- | ---: | ---: |
-| Normal startup | 515,660 bytes | 1,733,300 bytes |
-| Lottie demo | 730,616 bytes | 2,126,568 bytes |
-| Difference | +214,956 bytes | +393,268 bytes |
-
-This compares different startup screens, not the renderer in isolation. The
-`.bss` increase is mainly the larger Rust heap; both builds include display buffers.
+The host benchmark does not establish hardware frame times, heap consumption,
+or stack use.
 
 ## Checks
 
 ```sh
 cargo test --manifest-path src/rust/Cargo.toml \
-  -p bitbox-lottie -p bitbox-lvgl --all-features -- --test-threads 1
+  -p bitbox-lottie -p bitbox-lvgl -p bitbox03 --all-features -- --test-threads 1
 cargo check --manifest-path src/rust/Cargo.toml -p bitbox-lottie \
   --target thumbv8m.main-none-eabihf
 ```
 
 Tests cover relative frame indexing with nonzero in-points, loop timing, output
 validation, all frames of `Unlock`, premultiplied colors and LVGL composition,
-and buffer lifetime across Rust-handle and LVGL-parent deletion.
+buffer lifetime across Rust-handle and LVGL-parent deletion, one-shot unlock
+playback, and screen restoration on completion or cancellation.
 
-The targeted crate suites pass (48 tests), and the U5G9 firmware links in both
-development mode with RTT and release mode without RTT. Clippy completes with
+The U5G9 firmware links in development mode with RTT. Clippy completes with
 existing dependency and wrapper warnings.
 
 The adapted tlottie library suite reports 243 passing and five failing tests when

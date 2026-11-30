@@ -19,10 +19,6 @@ impl<A> TrackingAllocator<A> {
         }
     }
 
-    pub fn inner(&self) -> &A {
-        &self.allocator
-    }
-
     pub fn live_bytes(&self) -> usize {
         self.live.load(Ordering::Relaxed)
     }

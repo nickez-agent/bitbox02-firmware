@@ -6,7 +6,6 @@ pub struct BitBox03Timer;
 
 impl bitbox_hal::timer::Timer for BitBox03Timer {
     async fn delay_for(duration: Duration) {
-        let _ = duration;
-        todo!()
+        bitbox_lvgl::timer::delay(duration).await;
     }
 }

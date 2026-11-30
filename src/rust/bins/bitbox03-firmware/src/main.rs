@@ -5,9 +5,6 @@
 
 extern crate alloc;
 
-#[cfg(feature = "lottie-demo")]
-mod lottie_demo;
-
 use alloc::rc::Rc;
 #[cfg(feature = "board-stm32u5a9j-dk")]
 use bitbox_board_stm32u5a9j_dk as board;
@@ -19,13 +16,7 @@ use core::panic::PanicInfo;
 use cortex_m_rt::entry;
 
 #[global_allocator]
-#[cfg(not(feature = "lottie-demo"))]
 static HEAP: embedded_alloc::LlffHeap = embedded_alloc::LlffHeap::empty();
-
-#[global_allocator]
-#[cfg(feature = "lottie-demo")]
-static HEAP: bitbox_lottie::metrics::TrackingAllocator<embedded_alloc::LlffHeap> =
-    bitbox_lottie::metrics::TrackingAllocator::new(embedded_alloc::LlffHeap::empty());
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
@@ -47,13 +38,7 @@ extern "C" fn lvgl_tick() -> u32 {
 #[entry]
 fn main() -> ! {
     unsafe {
-        #[cfg(not(feature = "lottie-demo"))]
-        embedded_alloc::init!(HEAP, 128 * 1024);
-        #[cfg(feature = "lottie-demo")]
-        {
-            let heap = HEAP.inner();
-            embedded_alloc::init!(heap, 512 * 1024);
-        }
+        embedded_alloc::init!(HEAP, 512 * 1024);
     }
     bitbox_debug::rtt_logger_init!();
     let peripherals = board::init();
@@ -74,8 +59,6 @@ fn main() -> ! {
     // Keep the board-owned backlight and reset outputs alive for the firmware lifetime.
     let hardware = board::init_display_and_touch(peripherals);
     let mut touch = hardware.touch;
-    #[cfg(feature = "lottie-demo")]
-    let mut lottie_demo = None;
     let display = match hardware.display {
         Ok(mut driver) => {
             use bitbox_lvgl::{LvColorFormat, LvDisplay, LvDisplayRenderMode};
@@ -106,12 +89,7 @@ fn main() -> ! {
                     }
                 }
             });
-            #[cfg(not(feature = "lottie-demo"))]
             bitbox03::BitBox03::new().init(lvgl);
-            #[cfg(feature = "lottie-demo")]
-            {
-                lottie_demo = Some(lottie_demo::Demo::new(&lvgl));
-            }
             Some(driver)
         }
         Err(error) => {
@@ -142,12 +120,7 @@ fn main() -> ! {
             }
             last_display_status = now;
         }
-        #[cfg(not(feature = "lottie-demo"))]
         bitbox_lvgl::timer::handler();
-        #[cfg(feature = "lottie-demo")]
-        if let Some(demo) = &mut lottie_demo {
-            demo.tick(now);
-        }
         // Consume notifications latched while processing work before sleeping.
         cortex_m::asm::wfe();
     }

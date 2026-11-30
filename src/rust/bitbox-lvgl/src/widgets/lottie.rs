@@ -102,9 +102,25 @@ impl BitboxLottie {
 
     /// Call between LVGL refreshes on the UI thread, using elapsed time since playback started.
     pub fn advance(&mut self, elapsed_ms: u32) -> Result<bool, LottieError> {
+        let index = self.state.frame.borrow().animation.frame_at(elapsed_ms);
+        self.render_frame(index)
+    }
+
+    /// Plays once, holds the final frame, and returns true when playback has finished.
+    pub fn advance_once(&mut self, elapsed_ms: u32) -> Result<bool, LottieError> {
+        let (index, count) = {
+            let frame = self.state.frame.borrow();
+            let index =
+                (f64::from(elapsed_ms) * f64::from(frame.animation.frame_rate()) / 1000.0) as u64;
+            (index, u64::from(frame.animation.frame_count()))
+        };
+        self.render_frame(index.min(count - 1) as u32)?;
+        Ok(index >= count)
+    }
+
+    fn render_frame(&mut self, index: u32) -> Result<bool, LottieError> {
         let canvas = self.state.canvas.get().ok_or(LottieError::Deleted)?;
         let mut frame = self.state.frame.borrow_mut();
-        let index = frame.animation.frame_at(elapsed_ms);
         if frame.last_frame == Some(index) {
             return Ok(false);
         }
@@ -126,6 +142,31 @@ impl BitboxLottie {
 mod tests {
     use super::*;
     use crate::{LvColorFormat, LvDisplay, ObjExt};
+
+    #[test]
+    fn test_advance_once_holds_final_frame() {
+        let _lock = crate::test_util::lock_and_init();
+        let display = LvDisplay::new(64, 64).unwrap();
+        unsafe { ffi::lv_display_set_default(display.as_ptr()) };
+        let screen = display.screen_active().unwrap();
+        let mut lottie = BitboxLottie::new(
+            &screen,
+            include_bytes!("../../../bitbox-lottie/fixtures/translate.json"),
+            64,
+            64,
+        )
+        .unwrap();
+        assert!(!lottie.advance_once(0).unwrap());
+        let first = lottie.state.frame.borrow().pixels.clone();
+        assert!(!lottie.advance_once(1999).unwrap());
+        let last = lottie.state.frame.borrow().pixels.clone();
+        assert_ne!(first, last);
+        assert!(lottie.advance_once(2000).unwrap());
+        assert_eq!(lottie.state.frame.borrow().pixels, last);
+        assert!(lottie.advance_once(u32::MAX).unwrap());
+        assert_eq!(lottie.state.frame.borrow().pixels, last);
+        unsafe { ffi::lv_display_delete(display.as_ptr()) };
+    }
 
     #[test]
     fn test_advance_composites_premultiplied_pixels() {

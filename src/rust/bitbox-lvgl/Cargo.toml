@@ -3,13 +3,13 @@ name = "bitbox-lvgl"
 version = "0.1.0"
 edition = "2024"
 
-[features]
-lottie = ["dep:bitbox-lottie"]
-
 [dependencies]
-bitbox-lottie = { path = "../bitbox-lottie", optional = true }
+bitbox-lottie = { path = "../bitbox-lottie" }
 bitbox-lvgl-sys = { path = "../bitbox-lvgl-sys" }
 grounded = {version = "0.2.1"}
 util = { path = "../util" }
 zeroize = { workspace = true }
 tracing = {version = "0.1.41", features = ["log"], default-features = false}
+
+[dev-dependencies]
+async_test = { path = "../async_test" }

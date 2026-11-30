@@ -1,12 +1,14 @@
 use core::time::Duration;
 
 use alloc::format;
+use alloc::rc::Rc;
 use alloc::vec::Vec;
 use bitbox_hal as hal;
 use bitbox_lvgl::{
     self as lvgl, BitboxLabel, LabelExt, LvAlign, LvDisplay, LvHandle, LvObj, LvOpacityLevel,
     LvPart, LvSpangroup, ObjExt, SpangroupExt,
 };
+use core::cell::RefCell;
 use core::marker::PhantomData;
 use tracing::info;
 use util::futures::completion;
@@ -24,12 +26,12 @@ pub mod slide_to_confirm;
 pub mod status;
 #[cfg(test)]
 mod test_util;
+pub mod unlock;
 
 const LOGO: &[u8] = include_bytes!("../splash.png");
 
 pub struct BitBox03Ui<Timer = crate::timer::BitBox03Timer> {
-    display: Option<LvDisplay>,
-    stack: Vec<LvHandle>,
+    screens: Option<Rc<RefCell<ScreenStack>>>,
     _timer: PhantomData<Timer>,
 }
 
@@ -37,13 +39,51 @@ pub struct BitBox03UiProgress;
 
 pub struct BitBox03UiEmpty;
 
-struct ScreenGuard<'a, Timer> {
-    ui: &'a mut BitBox03Ui<Timer>,
+struct ScreenStack {
+    display: LvDisplay,
+    previous: Vec<(usize, LvHandle)>,
+    next_id: usize,
 }
 
-impl<Timer> Drop for ScreenGuard<'_, Timer> {
+impl ScreenStack {
+    fn push(&mut self, screen: LvObj) -> usize {
+        let id = self.next_id;
+        self.next_id = self.next_id.checked_add(1).unwrap();
+        let current = self.display.screen_active().unwrap();
+        self.previous.push((id, current));
+        self.display.screen_load(screen);
+        id
+    }
+
+    fn remove(&mut self, id: usize) {
+        let Some(index) = self
+            .previous
+            .iter()
+            .position(|(entry_id, _)| *entry_id == id)
+        else {
+            return;
+        };
+        let (_, previous) = self.previous.remove(index);
+        let removed = if let Some((_, next_previous)) = self.previous.get_mut(index) {
+            // A covered screen can be cancelled before the screen above it finishes.
+            core::mem::replace(next_previous, previous)
+        } else {
+            let current = self.display.screen_active().unwrap();
+            self.display.screen_load(previous);
+            current
+        };
+        unsafe { removed.delete() };
+    }
+}
+
+struct ScreenGuard {
+    stack: Rc<RefCell<ScreenStack>>,
+    id: usize,
+}
+
+impl Drop for ScreenGuard {
     fn drop(&mut self) {
-        self.ui.pop();
+        self.stack.borrow_mut().remove(self.id);
     }
 }
 
@@ -57,7 +97,7 @@ impl<Timer: bitbox_hal::timer::Timer> hal::ui::Ui for BitBox03Ui<Timer> {
     type Progress = BitBox03UiProgress;
 
     type Empty = BitBox03UiEmpty;
-    type UnlockAnimation = BitBox03UiEmpty;
+    type UnlockAnimation = unlock::UnlockAnimation;
 
     async fn confirm(
         &mut self,
@@ -150,8 +190,11 @@ impl<Timer: bitbox_hal::timer::Timer> hal::ui::Ui for BitBox03Ui<Timer> {
     }
 
     fn reset(&mut self) {
-        while !self.stack.is_empty() {
-            self.pop();
+        if let Some(stack) = &self.screens {
+            let mut stack = stack.borrow_mut();
+            while let Some(&(id, _)) = stack.previous.last() {
+                stack.remove(id);
+            }
         }
     }
 
@@ -164,11 +207,15 @@ impl<Timer: bitbox_hal::timer::Timer> hal::ui::Ui for BitBox03Ui<Timer> {
     }
 
     fn unlock_animation_create(&mut self) -> Self::UnlockAnimation {
-        BitBox03UiEmpty
+        let screen = LvObj::new().unwrap();
+        screen.set_style_bg_color(lvgl::color::black(), 0);
+        screen.set_style_bg_opa(255, 0);
+        let widget = unlock::build_widget(&screen);
+        unlock::UnlockAnimation::new(widget, self.push_guard(screen))
     }
 
-    async fn unlock_animation_play(&mut self, _animation: Self::UnlockAnimation) {
-        self.status("TODO\nunlock_animation", true).await
+    async fn unlock_animation_play(&mut self, animation: Self::UnlockAnimation) {
+        animation.play::<Timer>().await;
     }
 
     async fn enter_string(
@@ -303,8 +350,7 @@ fn set_background(display: &mut LvDisplay) {
 impl<Timer> BitBox03Ui<Timer> {
     pub const fn new() -> BitBox03Ui<Timer> {
         BitBox03Ui {
-            display: None,
-            stack: Vec::new(),
+            screens: None,
             _timer: PhantomData,
         }
     }
@@ -318,7 +364,11 @@ impl<Timer> BitBox03Ui<Timer> {
                 LvPart::LV_PART_MAIN as u32,
             );
         set_background(&mut display);
-        self.display.replace(display);
+        self.screens = Some(Rc::new(RefCell::new(ScreenStack {
+            display,
+            previous: Vec::new(),
+            next_id: 0,
+        })));
 
         let screen = LvObj::new().unwrap();
         screen.set_layout(lvgl::LvLayout::LV_LAYOUT_FLEX);
@@ -370,20 +420,20 @@ impl<Timer> BitBox03Ui<Timer> {
     }
 
     pub fn pop(&mut self) {
-        if let Some(display) = &self.display
-            && let Some(screen) = self.stack.pop()
-        {
-            let current = display.screen_active().expect("no active screen?!");
-            display.screen_load(screen);
-            unsafe { current.delete() };
+        if let Some(stack) = &self.screens {
+            let mut stack = stack.borrow_mut();
+            if let Some(&(id, _)) = stack.previous.last() {
+                stack.remove(id);
+            }
         }
     }
 
-    fn push_guard(&mut self, screen: LvObj) -> ScreenGuard<'_, Timer> {
-        // Screen builders retain child handles only in callbacks owned by this tree, so the
-        // handles become unreachable when LVGL deletes the callbacks with the tree.
-        unsafe { self.push(screen) };
-        ScreenGuard { ui: self }
+    fn push_guard(&mut self, screen: LvObj) -> ScreenGuard {
+        // Lottie handles detect deletion. Other child handles live only in callbacks owned
+        // by the tree and become unreachable when LVGL deletes those callbacks.
+        let stack = Rc::clone(self.screens.as_ref().unwrap());
+        let id = stack.borrow_mut().push(screen);
+        ScreenGuard { stack, id }
     }
 
     async fn with_result_screen<R, F>(&mut self, build_screen: F) -> R
@@ -405,10 +455,8 @@ impl<Timer> BitBox03Ui<Timer> {
     /// callbacks registered on the same tree are allowed because LVGL deletes those callbacks
     /// with the tree.
     pub unsafe fn push(&mut self, screen: LvObj) {
-        if let Some(display) = &self.display {
-            let current = display.screen_active().expect("No active screen?!");
-            self.stack.push(current);
-            display.screen_load(screen);
+        if let Some(stack) = &self.screens {
+            stack.borrow_mut().push(screen);
         }
     }
 }

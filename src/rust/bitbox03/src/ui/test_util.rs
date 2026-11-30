@@ -22,7 +22,7 @@ use bitbox_lvgl::{
 const WIDTH: i32 = 480;
 const HEIGHT: i32 = 800;
 
-extern "C" fn now_ms() -> u32 {
+pub(crate) extern "C" fn now_ms() -> u32 {
     static START: LazyLock<Instant> = LazyLock::new(Instant::now);
     START.elapsed().as_millis() as u32
 }

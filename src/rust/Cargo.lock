@@ -273,6 +273,7 @@ dependencies = [
 name = "bitbox-lvgl"
 version = "0.1.0"
 dependencies = [
+ "async_test",
  "bitbox-lottie",
  "bitbox-lvgl-sys",
  "grounded",
@@ -521,6 +522,7 @@ dependencies = [
 name = "bitbox03"
 version = "0.1.0"
 dependencies = [
+ "async_test",
  "bip39",
  "bitbox-hal",
  "bitbox-lvgl",
@@ -580,7 +582,6 @@ dependencies = [
  "bitbox-board-stm32u5a9j-dk-build",
  "bitbox-board-testboard",
  "bitbox-debug",
- "bitbox-lottie",
  "bitbox-lvgl",
  "bitbox-mcu-stm32u5",
  "bitbox-platform-stm32u5",

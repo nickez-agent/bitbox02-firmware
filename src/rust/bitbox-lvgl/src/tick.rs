@@ -2,6 +2,10 @@
 
 use crate::ffi;
 
+pub fn now() -> u32 {
+    unsafe { ffi::lv_tick_get() }
+}
+
 pub fn set_cb(cb: Option<unsafe extern "C" fn() -> u32>) {
     unsafe { ffi::lv_tick_set_cb(cb) }
 }

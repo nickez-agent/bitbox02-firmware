@@ -12,7 +12,6 @@ pub mod image;
 pub mod keyboard;
 pub mod label;
 pub mod line;
-#[cfg(feature = "lottie")]
 pub mod lottie;
 pub mod obj;
 pub mod slider;

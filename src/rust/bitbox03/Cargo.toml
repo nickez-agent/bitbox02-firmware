@@ -14,3 +14,6 @@ zeroize = {workspace=true}
 
 [features]
 app-u2f = ["bitbox-hal/app-u2f"]
+
+[dev-dependencies]
+async_test = { path = "../async_test" }
