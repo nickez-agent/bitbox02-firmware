@@ -85,6 +85,8 @@ pub use widgets::keyboard::{
 };
 pub use widgets::label::{BitboxLabel, BitboxLabelLongMode, BitboxLabelTextError, LabelExt};
 pub use widgets::line::LvLine;
+#[cfg(feature = "lottie")]
+pub use widgets::lottie::{BitboxLottie, LottieError};
 pub use widgets::obj;
 pub use widgets::obj::LvObj;
 pub use widgets::obj::{LvHandle, LvTypeError, ObjExt};

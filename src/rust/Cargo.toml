@@ -22,6 +22,7 @@ members = [
     "bitbox-framed-serial-link",
     "bitbox-hal",
     "bitbox-i18n",
+    "bitbox-lottie",
     "bitbox-lvgl",
     "bitbox-lvgl-sys",
     "bitbox-mcu-stm32u5",
@@ -92,6 +93,9 @@ panic = 'abort'
 # LTO gives smaller binaries due to cross-crate optimizations
 lto = true
 
+[profile.release.package.tlottie]
+opt-level = 3
+
 # Mimic the release profile to save as much space as possible
 [profile.dev]
 opt-level = 'z'
@@ -107,6 +111,9 @@ codegen-units = 1
 panic = 'unwind'
 # Set to false to potentially reduce binary size
 incremental = true
+
+[profile.dev.package.tlottie]
+opt-level = 3
 
 [profile.test]
 debug-assertions = true

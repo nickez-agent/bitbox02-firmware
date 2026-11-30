@@ -1,0 +1,14 @@
+[package]
+name = "bitbox-lottie"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+metrics = []
+
+[[example]]
+name = "benchmark"
+required-features = ["metrics"]
+
+[dependencies]
+tlottie = { path = "../../../external/tlottie", default-features = false, features = ["cpu", "no-std", "small-cache"] }

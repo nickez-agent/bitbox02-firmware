@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <lvgl.h>
+#include <src/core/lv_obj_class_private.h>
 #include <src/misc/lv_text_private.h>
 
 extern const lv_obj_class_t bitbox_lv_label_class;

@@ -3,7 +3,11 @@ name = "bitbox-lvgl"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+lottie = ["dep:bitbox-lottie"]
+
 [dependencies]
+bitbox-lottie = { path = "../bitbox-lottie", optional = true }
 bitbox-lvgl-sys = { path = "../bitbox-lvgl-sys" }
 grounded = {version = "0.2.1"}
 util = { path = "../util" }

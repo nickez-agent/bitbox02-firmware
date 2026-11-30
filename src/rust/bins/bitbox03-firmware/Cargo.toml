@@ -20,8 +20,10 @@ board-stm32u5a9j-dk = [
     "dep:bitbox-board-stm32u5a9j-dk-build",
 ]
 rtt = ["bitbox-debug/rtt"]
+lottie-demo = ["bitbox-lvgl/lottie", "dep:bitbox-lottie"]
 
 [dependencies]
+bitbox-lottie = { path = "../../bitbox-lottie", optional = true, features = ["metrics"] }
 bitbox-board-testboard = { path = "../../bitbox-board-testboard", optional = true }
 bitbox-board-stm32u5a9j-dk = { path = "../../bitbox-board-stm32u5a9j-dk", optional = true }
 bitbox-mcu-stm32u5 = { path = "../../bitbox-mcu-stm32u5" }
