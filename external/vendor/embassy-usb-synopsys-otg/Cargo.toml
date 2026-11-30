@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "embassy-usb-synopsys-otg"
-version = "0.3.3"
+version = "0.4.0"
 build = false
 autolib = false
 autobins = false
@@ -38,6 +38,118 @@ categories = [
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/embassy-rs/embassy"
 
+[[package.metadata.embassy.build]]
+target = "thumbv7m-none-eabi"
+features = ["defmt"]
+
+[[package.metadata.embassy.build]]
+target = "thumbv7m-none-eabi"
+features = ["log"]
+
+[[package.metadata.embassy.build]]
+target = "thumbv7m-none-eabi"
+features = [
+    "defmt",
+    "embassy-time",
+]
+
+[[package.metadata.embassy.build]]
+target = "thumbv7m-none-eabi"
+features = [
+    "log",
+    "embassy-time",
+]
+
+[[package.metadata.embassy.build]]
+target = "thumbv7m-none-eabi"
+features = [
+    "defmt",
+    "host",
+]
+
+[[package.metadata.embassy.build]]
+target = "thumbv7m-none-eabi"
+features = [
+    "log",
+    "host",
+]
+
+[[package.metadata.embassy.build]]
+group = "xtensa"
+build-std = [
+    "core",
+    "alloc",
+]
+target = "xtensa-esp32s2-none-elf"
+features = [
+    "portable-atomic/critical-section",
+    "defmt",
+]
+
+[[package.metadata.embassy.build]]
+group = "xtensa"
+build-std = [
+    "core",
+    "alloc",
+]
+target = "xtensa-esp32s2-none-elf"
+features = [
+    "portable-atomic/critical-section",
+    "log",
+]
+
+[[package.metadata.embassy.build]]
+group = "xtensa"
+build-std = [
+    "core",
+    "alloc",
+]
+target = "xtensa-esp32s2-none-elf"
+features = [
+    "portable-atomic/critical-section",
+    "defmt",
+    "embassy-time",
+]
+
+[[package.metadata.embassy.build]]
+group = "xtensa"
+build-std = [
+    "core",
+    "alloc",
+]
+target = "xtensa-esp32s2-none-elf"
+features = [
+    "portable-atomic/critical-section",
+    "log",
+    "embassy-time",
+]
+
+[[package.metadata.embassy.build]]
+group = "xtensa"
+build-std = [
+    "core",
+    "alloc",
+]
+target = "xtensa-esp32s2-none-elf"
+features = [
+    "portable-atomic/critical-section",
+    "defmt",
+    "host",
+]
+
+[[package.metadata.embassy.build]]
+group = "xtensa"
+build-std = [
+    "core",
+    "alloc",
+]
+target = "xtensa-esp32s2-none-elf"
+features = [
+    "portable-atomic/critical-section",
+    "log",
+    "host",
+]
+
 [package.metadata.embassy_docs]
 src_base = "https://github.com/embassy-rs/embassy/blob/embassy-usb-synopsys-otg-v$VERSION/embassy-usb-synopsys-otg/src/"
 src_base_git = "https://github.com/embassy-rs/embassy/blob/$COMMIT/embassy-usb-synopsys-otg/src/"
@@ -50,15 +162,16 @@ defmt = [
     "dep:defmt",
     "embassy-usb-driver/defmt",
 ]
-host = []
+embassy-time = ["dep:embassy-time"]
+host = ["embassy-time"]
 log = ["dep:log"]
 
 [lib]
 name = "embassy_usb_synopsys_otg"
 path = "src/lib.rs"
 
-[dependencies.critical-section]
-version = "1.1"
+[dependencies]
+document-features = "0.2.7"
 
 [dependencies.defmt]
 version = "1.0.1"
@@ -66,12 +179,16 @@ optional = true
 
 [dependencies.embassy-sync]
 version = "0.8.0"
+path = "../embassy-sync"
 
 [dependencies.embassy-time]
 version = "0.5.1"
+path = "../embassy-time"
+optional = true
 
 [dependencies.embassy-usb-driver]
-version = "0.2.1"
+version = "0.2.2"
+path = "../embassy-usb-driver"
 
 [dependencies.log]
 version = "0.4.14"

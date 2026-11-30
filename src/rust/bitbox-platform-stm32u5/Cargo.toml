@@ -38,3 +38,8 @@ log = { version = "0.4.22", default-features = false }
 # TIM2 drives the display backlight; TIM3 provides I2C timeouts.
 embassy-stm32 = { version = "0.6.0", default-features = false, features = ["rt", "exti", "time-driver-tim3"] }
 embassy-time = { version = "0.5.1", default-features = false, features = ["generic-queue-8", "tick-hz-1_000_000"] }
+critical-section = { workspace = true }
+embassy-sync = { version = "0.8.0", default-features = false }
+embassy-usb-driver = "0.2.2"
+embassy-usb-synopsys-otg = { version = "0.4.0", default-features = false }
+embedded-hal = "1.0"

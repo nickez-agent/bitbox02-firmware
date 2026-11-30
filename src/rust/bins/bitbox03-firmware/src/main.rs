@@ -14,6 +14,11 @@ use bitbox_platform_stm32u5 as _;
 use core::cell::RefCell;
 use core::panic::PanicInfo;
 use cortex_m_rt::entry;
+use static_cell::StaticCell;
+
+static USB_OUT_BUFFER: StaticCell<[u8; 128]> = StaticCell::new();
+static USB_BUFFERS: StaticCell<bitbox_usb::Buffers<'static>> = StaticCell::new();
+static EXECUTOR: bitbox_executor::Executor = bitbox_executor::Executor::new();
 
 #[global_allocator]
 static HEAP: embedded_alloc::LlffHeap = embedded_alloc::LlffHeap::empty();
@@ -57,7 +62,7 @@ fn main() -> ! {
     });
 
     // Keep the board-owned backlight and reset outputs alive for the firmware lifetime.
-    let hardware = board::init_display_and_touch(peripherals);
+    let hardware = board::init_hardware(peripherals, USB_OUT_BUFFER.init([0; 128]));
     let mut touch = hardware.touch;
     let display = match hardware.display {
         Ok(mut driver) => {
@@ -102,8 +107,42 @@ fn main() -> ! {
         .map(|_| bitbox03::io::touchscreen::TouchScreen::new());
     let mut last_display_status = bitbox_platform_stm32u5::tick_ms();
 
+    #[cfg(feature = "board-stm32u5g9j-tb")]
+    EXECUTOR.spawn(hardware.usb_vbus.run()).detach();
+    let (mut usb, mut hid) = bitbox_usb::new(
+        hardware.usb,
+        USB_BUFFERS.init(bitbox_usb::Buffers::default()),
+        "BitBox03",
+    );
+    EXECUTOR.spawn(async move { usb.run().await }).detach();
+    EXECUTOR
+        .spawn(async move {
+            let mut transport =
+                bitbox02_rust::hww::transport::hww_transport::<bitbox03::BitBox03>();
+            let mut last_tick = bitbox_platform_stm32u5::tick_ms();
+            let mut elapsed_ms = 0u64;
+            hid.run(
+                &mut transport,
+                move || {
+                    let tick = bitbox_platform_stm32u5::tick_ms();
+                    elapsed_ms += u64::from(tick.wrapping_sub(last_tick));
+                    last_tick = tick;
+                    elapsed_ms
+                },
+                bitbox02_rust::async_usb::spin,
+            )
+            .await;
+        })
+        .detach();
+
     log::info!("BitBox03 firmware ready");
     loop {
+        // HWW self-wakes while a request is pending. Bound polling to keep the UI responsive.
+        for _ in 0..4 {
+            if !EXECUTOR.try_tick() {
+                break;
+            }
+        }
         if let (Some(touch), Some(touchscreen)) = (&mut touch, &mut touchscreen)
             && let Some(event) = touch.poll()
         {

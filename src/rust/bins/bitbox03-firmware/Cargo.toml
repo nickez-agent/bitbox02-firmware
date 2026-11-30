@@ -22,6 +22,10 @@ board-stm32u5a9j-dk = [
 rtt = ["bitbox-debug/rtt"]
 
 [dependencies]
+bitbox-usb = { path = "../../bitbox-usb" }
+bitbox02-rust = { path = "../../bitbox02-rust" }
+bitbox-executor = { path = "../../bitbox-executor" }
+static_cell = "2.1.0"
 bitbox-board-testboard = { path = "../../bitbox-board-testboard", optional = true }
 bitbox-board-stm32u5a9j-dk = { path = "../../bitbox-board-stm32u5a9j-dk", optional = true }
 bitbox-mcu-stm32u5 = { path = "../../bitbox-mcu-stm32u5" }

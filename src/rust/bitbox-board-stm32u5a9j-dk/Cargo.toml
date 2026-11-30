@@ -13,3 +13,8 @@ bitbox-board-stm32u5a9j-dk-sys = { path = "../bitbox-board-stm32u5a9j-dk-sys" }
 bitbox-platform-stm32u5 = { path = "../bitbox-platform-stm32u5", features = ["stm32u5a9"] }
 bitbox-platform-stm32u5-sys = { path = "../bitbox-platform-stm32u5-sys", features = ["stm32u5a9"] }
 embassy-stm32 = { version = "0.6.0", default-features = false, features = ["stm32u5a9nj"] }
+bitbox-mcu-stm32u5 = { path = "../bitbox-mcu-stm32u5", features = ["stm32u5a9"] }
+critical-section = { workspace = true }
+cortex-m = { workspace = true }
+embassy-sync = { version = "0.8.0", default-features = false }
+log = { version = "0.4.22", default-features = false }

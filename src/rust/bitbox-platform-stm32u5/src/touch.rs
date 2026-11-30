@@ -39,8 +39,8 @@ impl<I: Interrupt> Handler<I> for InterruptHandler {
     }
 }
 
-pub struct Touch {
-    controller: Gt911,
+pub struct Touch<I = I2c<'static, Blocking, Master>> {
+    controller: Gt911<I>,
     interrupt: ExtiInput<'static, Blocking>,
     active_level: Option<Level>,
 }
@@ -70,15 +70,30 @@ impl Touch {
         i2c: Peri<'static, I>,
         _irq: impl Binding<<T::ExtiChannel as Channel>::IRQ, InterruptHandler>,
     ) -> Self {
-        static TAKEN: AtomicBool = AtomicBool::new(false);
-        assert!(!TAKEN.swap(true, Ordering::Relaxed));
-
         log::info!("Initializing touch I2C");
         let mut config = Config::default();
         config.frequency = Hertz::khz(100);
         config.gpio_speed = Speed::Low;
         config.timeout = Duration::from_millis(50);
-        let mut touch = Gt911::new(I2c::new_blocking(i2c, scl_pin, sda_pin, config));
+        Self::new_with_i2c(
+            interrupt_pin,
+            exti,
+            I2c::new_blocking(i2c, scl_pin, sda_pin, config),
+            _irq,
+        )
+    }
+}
+
+impl<I: embedded_hal::i2c::I2c> Touch<I> {
+    pub fn new_with_i2c<T: Pin + ExtiPin>(
+        interrupt_pin: Peri<'static, T>,
+        exti: Peri<'static, T::ExtiChannel>,
+        i2c: I,
+        _irq: impl Binding<<T::ExtiChannel as Channel>::IRQ, InterruptHandler>,
+    ) -> Self {
+        static TAKEN: AtomicBool = AtomicBool::new(false);
+        assert!(!TAKEN.swap(true, Ordering::Relaxed));
+        let mut touch = Gt911::new(i2c);
         let interrupt_mode = touch.read::<1>(0x804d)[0] & 0x03;
         let (edge, active_level) = match interrupt_mode {
             0 => (TriggerEdge::Rising, None),
@@ -112,14 +127,14 @@ impl Touch {
     }
 }
 
-struct Gt911 {
-    i2c: I2c<'static, Blocking, Master>,
+struct Gt911<I> {
+    i2c: I,
     contact_id: Option<u8>,
     last_event: TouchEvent,
 }
 
-impl Gt911 {
-    fn new(i2c: I2c<'static, Blocking, Master>) -> Self {
+impl<I: embedded_hal::i2c::I2c> Gt911<I> {
+    fn new(i2c: I) -> Self {
         let mut touch = Self {
             i2c,
             contact_id: None,
@@ -139,7 +154,7 @@ impl Gt911 {
     fn read<const N: usize>(&mut self, reg: u16) -> [u8; N] {
         let mut data = [0; N];
         self.i2c
-            .blocking_write_read(0x5d, &reg.to_be_bytes(), &mut data)
+            .write_read(0x5d, &reg.to_be_bytes(), &mut data)
             .expect("GT911 register read");
         data
     }
@@ -147,7 +162,7 @@ impl Gt911 {
     fn write(&mut self, reg: u16, value: u8) {
         let [high, low] = reg.to_be_bytes();
         self.i2c
-            .blocking_write(0x5d, &[high, low, value])
+            .write(0x5d, &[high, low, value])
             .expect("GT911 register write");
     }
 

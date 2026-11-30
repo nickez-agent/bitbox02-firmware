@@ -68,6 +68,14 @@ features = [
 ]
 
 [features]
+cmsdk = [
+    "dep:derive-mmio",
+    "dep:bitbybit",
+    "dep:arbitrary-int",
+    "dep:once_cell",
+    "dep:embassy-time-queue-utils",
+]
+cortex-m = ["dep:cortex-m"]
 defmt = ["dep:defmt"]
 defmt-timestamp-uptime = ["defmt"]
 defmt-timestamp-uptime-ms = ["defmt"]
@@ -151,6 +159,7 @@ tick-hz-260_000_000 = ["embassy-time-driver/tick-hz-260_000_000"]
 tick-hz-262_144 = ["embassy-time-driver/tick-hz-262_144"]
 tick-hz-262_144_000 = ["embassy-time-driver/tick-hz-262_144_000"]
 tick-hz-270_000_000 = ["embassy-time-driver/tick-hz-270_000_000"]
+tick-hz-27_000_000 = ["embassy-time-driver/tick-hz-27_000_000"]
 tick-hz-280_000_000 = ["embassy-time-driver/tick-hz-280_000_000"]
 tick-hz-288_000_000 = ["embassy-time-driver/tick-hz-288_000_000"]
 tick-hz-290_000_000 = ["embassy-time-driver/tick-hz-290_000_000"]
@@ -210,6 +219,7 @@ tick-hz-5_242_880_000 = ["embassy-time-driver/tick-hz-5_242_880_000"]
 tick-hz-600_000_000 = ["embassy-time-driver/tick-hz-600_000_000"]
 tick-hz-60_000_000 = ["embassy-time-driver/tick-hz-60_000_000"]
 tick-hz-620_000_000 = ["embassy-time-driver/tick-hz-620_000_000"]
+tick-hz-62_500_000 = ["embassy-time-driver/tick-hz-62_500_000"]
 tick-hz-64 = ["embassy-time-driver/tick-hz-64"]
 tick-hz-640_000 = ["embassy-time-driver/tick-hz-640_000"]
 tick-hz-640_000_000 = ["embassy-time-driver/tick-hz-640_000_000"]
@@ -254,7 +264,7 @@ tick-hz-9_000_000 = ["embassy-time-driver/tick-hz-9_000_000"]
 wasm = [
     "dep:wasm-bindgen",
     "dep:js-sys",
-    "dep:wasm-timer",
+    "dep:web-time",
     "tick-hz-1_000_000",
     "dep:embassy-time-queue-utils",
 ]
@@ -263,24 +273,38 @@ wasm = [
 name = "embassy_time"
 path = "src/lib.rs"
 
-[dependencies.cfg-if]
-version = "1.0.0"
+[dependencies]
+cfg-if = "1.0.0"
+critical-section = "1.1"
+document-features = "0.2.7"
 
-[dependencies.critical-section]
-version = "1.1"
+[dependencies.arbitrary-int]
+version = "2"
+optional = true
+
+[dependencies.bitbybit]
+version = "2"
+optional = true
+
+[dependencies.cortex-m]
+version = "0.7"
+optional = true
 
 [dependencies.defmt]
 version = "1.0.1"
 optional = true
 
-[dependencies.document-features]
-version = "0.2.7"
+[dependencies.derive-mmio]
+version = "0.6"
+optional = true
 
 [dependencies.embassy-time-driver]
 version = "0.2.2"
+path = "../embassy-time-driver"
 
 [dependencies.embassy-time-queue-utils]
-version = "0.3.0"
+version = "0.3.2"
+path = "../embassy-time-queue-utils"
 optional = true
 
 [dependencies.embedded-hal-02]
@@ -306,13 +330,23 @@ optional = true
 version = "0.4.14"
 optional = true
 
+[dependencies.once_cell]
+version = "1"
+features = ["critical-section"]
+optional = true
+default-features = false
+
 [dependencies.wasm-bindgen]
 version = "0.2.81"
 optional = true
 
-[dependencies.wasm-timer]
-version = "0.2.5"
+[dependencies.web-time]
+version = "1.1.0"
 optional = true
+default-features = false
+
+[dev-dependencies]
+serial_test = "0.9"
 
 [dev-dependencies.critical-section]
 version = "1.1"
@@ -320,6 +354,4 @@ features = ["std"]
 
 [dev-dependencies.embassy-executor]
 version = "0.10.0"
-
-[dev-dependencies.serial_test]
-version = "0.9"
+path = "../embassy-executor"

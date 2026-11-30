@@ -3,6 +3,11 @@
 #![no_std]
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
+pub mod usb;
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod usb_vbus;
+
+#[cfg(all(target_arch = "arm", target_os = "none"))]
 pub mod ffi {
     pub use bitbox_board_stm32u5a9j_dk_sys::*;
     #[allow(unused_imports)]
@@ -34,6 +39,7 @@ pub fn init() -> bitbox_platform_stm32u5::Peripherals {
         freq: embassy_stm32::time::Hertz(ffi::HSE_VALUE),
         mode: embassy_stm32::rcc::HseMode::Oscillator,
     });
+    config.rcc.mux.otghssel = embassy_stm32::rcc::mux::Otghssel::HSE;
     let peripherals = bitbox_platform_stm32u5::init(config);
     unsafe {
         ffi::MX_FLASH_Init();
@@ -42,13 +48,17 @@ pub fn init() -> bitbox_platform_stm32u5::Peripherals {
 }
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
-pub struct DisplayAndTouch {
+pub struct Hardware {
     pub display: Result<Display, DisplayError>,
     pub touch: Option<Touch>,
+    pub usb: bitbox_platform_stm32u5::usb::Driver<usb::Vbus>,
 }
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
-pub fn init_display_and_touch(mut p: embassy_stm32::Peripherals) -> DisplayAndTouch {
+pub fn init_hardware(
+    mut p: embassy_stm32::Peripherals,
+    usb_out_buffer: &'static mut [u8],
+) -> Hardware {
     let mut reset = Output::new(p.PD5, Level::Low, Speed::Low);
     // DSI_V3 shares reset between display and touch; select the touch address first.
     Touch::reset(&mut reset, p.PE8.reborrow());
@@ -57,7 +67,12 @@ pub fn init_display_and_touch(mut p: embassy_stm32::Peripherals) -> DisplayAndTo
         .as_ref()
         .ok()
         .map(|_| Touch::new(p.PE8, p.EXTI8, p.PH5, p.PH4, p.I2C5, TouchInterrupts));
-    DisplayAndTouch { display, touch }
+    let usb = usb::new(p.USB_OTG_HS, p.PA12, p.PA11, p.PG1, p.ADC4, usb_out_buffer);
+    Hardware {
+        display,
+        touch,
+        usb,
+    }
 }
 
 #[cfg(not(all(target_arch = "arm", target_os = "none")))]

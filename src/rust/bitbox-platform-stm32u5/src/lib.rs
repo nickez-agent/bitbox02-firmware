@@ -12,6 +12,9 @@ pub mod flash;
 pub mod touch;
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
+pub mod usb;
+
+#[cfg(all(target_arch = "arm", target_os = "none"))]
 mod inner;
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]

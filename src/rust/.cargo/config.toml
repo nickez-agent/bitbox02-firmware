@@ -23,6 +23,21 @@ git = "https://github.com/BitBoxSwiss/rust-bip39.git"
 branch = "bitbox-20250922"
 replace-with = "vendored-sources"
 
+[source."git+https://github.com/embassy-rs/embassy.git?rev=96375c267b51e4c7eb268504ef11e79bb3067612"]
+git = "https://github.com/embassy-rs/embassy.git"
+rev = "96375c267b51e4c7eb268504ef11e79bb3067612"
+replace-with = "vendored-sources"
+
+[source."git+https://github.com/embassy-rs/xarxa?rev=e5bc1b0408773f804f8d165257f34c3a11ae0181"]
+git = "https://github.com/embassy-rs/xarxa"
+rev = "e5bc1b0408773f804f8d165257f34c3a11ae0181"
+replace-with = "vendored-sources"
+
+[source."git+https://github.com/embassy-rs/unitrait?rev=bb96601b3d293fa27d1ca2891f6ea148e534e433"]
+git = "https://github.com/embassy-rs/unitrait"
+rev = "bb96601b3d293fa27d1ca2891f6ea148e534e433"
+replace-with = "vendored-sources"
+
 [source.vendored-sources]
 directory = "../../external/vendor"
 

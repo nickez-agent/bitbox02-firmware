@@ -99,6 +99,7 @@ tick-hz-260_000_000 = []
 tick-hz-262_144 = []
 tick-hz-262_144_000 = []
 tick-hz-270_000_000 = []
+tick-hz-27_000_000 = []
 tick-hz-280_000_000 = []
 tick-hz-288_000_000 = []
 tick-hz-290_000_000 = []
@@ -158,6 +159,7 @@ tick-hz-5_242_880_000 = []
 tick-hz-600_000_000 = []
 tick-hz-60_000_000 = []
 tick-hz-620_000_000 = []
+tick-hz-62_500_000 = []
 tick-hz-64 = []
 tick-hz-640_000 = []
 tick-hz-640_000_000 = []
@@ -204,8 +206,11 @@ tick-hz-9_000_000 = []
 name = "embassy_time_driver"
 path = "src/lib.rs"
 
-[dependencies.document-features]
-version = "0.2.7"
+[dependencies]
+document-features = "0.2.7"
 
-[dev-dependencies.critical-section]
-version = "1"
+[dev-dependencies]
+critical-section = "1"
+
+[dev-dependencies.embassy-time-queue-utils]
+path = "../embassy-time-queue-utils"

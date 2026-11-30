@@ -36,6 +36,7 @@ members = [
     "bitbox-securechip-sys",
     "bitbox-test-vectors",
     "bitbox-u2fhid",
+    "bitbox-usb",
     "bitbox-usb-report-queue",
     "bitbox02",
     "bitbox02-rust",
@@ -74,6 +75,17 @@ grounded = { version = "0.2.0", default-features = false, features = ["critical-
 critical-section = { version = "1.2.0", default-features = false }
 
 [patch.crates-io]
+# USB reset must discard buffered reports and recover interrupted transfers.
+# Keep the USB stack and its coupled crates on the same revision until the next OTG release.
+embassy-executor-timer-queue = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-time-queue-utils = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-time-driver = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-time = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-usb = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-futures = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-usb-synopsys-otg = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-usb-driver = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
+embassy-sync = { git = "https://github.com/embassy-rs/embassy.git", rev = "96375c267b51e4c7eb268504ef11e79bb3067612" }
 # Backport safe STM32U5 clock initialization to 0.6.0.
 # Upstream fix: https://github.com/embassy-rs/embassy/commit/8227ad514b3643f16926a6696c9805511726a79b
 # Drop this override once a release also handles the Range 1 clock steps in ST RM0456 § 10.5.4.

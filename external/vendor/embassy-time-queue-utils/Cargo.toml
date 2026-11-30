@@ -76,9 +76,10 @@ integrated-timers = []
 name = "embassy_time_queue_utils"
 path = "src/lib.rs"
 
+[dependencies]
+heapless = "0.9"
+
 [dependencies.embassy-executor-timer-queue]
 version = "0.1"
+path = "../embassy-executor-timer-queue"
 features = ["timer-item-size-6-words"]
-
-[dependencies.heapless]
-version = "0.9"

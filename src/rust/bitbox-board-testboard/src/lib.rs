@@ -2,6 +2,9 @@
 
 #![no_std]
 
+#[cfg(all(target_arch = "arm", target_os = "none"))]
+pub mod usb;
+
 #[path = "../../bitbox-platform-stm32u5/src/bitbox03_memory.rs"]
 pub mod memory;
 
@@ -37,19 +40,30 @@ pub fn init() -> bitbox_platform_stm32u5::Peripherals {
         freq: embassy_stm32::time::Hertz(bitbox_platform_stm32u5_sys::HSE_VALUE),
         mode: embassy_stm32::rcc::HseMode::Oscillator,
     });
+    config.rcc.mux.otghssel = embassy_stm32::rcc::mux::Otghssel::HSE;
     bitbox_platform_stm32u5::init(config)
 }
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
-pub struct DisplayAndTouch {
+pub struct Hardware {
     pub display: Result<Display, DisplayError>,
-    pub touch: Option<Touch>,
+    pub touch: Option<Touch<usb::SharedI2c>>,
+    pub usb: bitbox_platform_stm32u5::usb::Driver<usb::Vbus>,
+    pub usb_vbus: usb::VbusMonitor,
     _backlight: backlight::Backlight,
     _touch_reset: Output<'static>,
 }
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
-pub fn init_display_and_touch(mut p: embassy_stm32::Peripherals) -> DisplayAndTouch {
+pub fn init_hardware(
+    mut p: embassy_stm32::Peripherals,
+    usb_out_buffer: &'static mut [u8],
+) -> Hardware {
+    use core::cell::RefCell;
+    use embassy_stm32::i2c::{Config, I2c};
+    use embassy_sync::blocking_mutex::NoopMutex;
+    use static_cell::StaticCell;
+
     let mut backlight = backlight::Backlight::new(p.PB9, p.TIM2, p.PB10);
     let mut panel_reset = Output::new(p.PC3, Level::Low, Speed::Low);
     let mut touch_reset = Output::new(p.PB2, Level::Low, Speed::Low);
@@ -57,13 +71,30 @@ pub fn init_display_and_touch(mut p: embassy_stm32::Peripherals) -> DisplayAndTo
     Touch::reset(&mut touch_reset, p.PB1.reborrow());
     panel_reset.set_high();
     let display = Display::new(panel_reset, p.LTDC, p.DSIHOST);
+    static I2C_BUS: StaticCell<NoopMutex<RefCell<usb::I2cBus>>> = StaticCell::new();
+    let mut config = Config::default();
+    config.frequency = embassy_stm32::time::Hertz::khz(100);
+    config.gpio_speed = Speed::Low;
+    config.timeout = embassy_time::Duration::from_millis(50);
+    let i2c = I2c::new_blocking(p.I2C1, p.PG14, p.PG13, config);
+    let bus = I2C_BUS.init(NoopMutex::new(RefCell::new(i2c)));
+    let usb_vbus = usb::VbusMonitor::new(usb::SharedI2c::new(bus));
+    let usb = bitbox_platform_stm32u5::usb::Driver::new(
+        p.USB_OTG_HS,
+        p.PA12,
+        p.PA11,
+        usb_out_buffer,
+        usb::Vbus,
+    );
     let touch = display.as_ref().ok().map(|_| {
         backlight.enable();
-        Touch::new(p.PB1, p.EXTI1, p.PG14, p.PG13, p.I2C1, TouchInterrupts)
+        Touch::new_with_i2c(p.PB1, p.EXTI1, usb::SharedI2c::new(bus), TouchInterrupts)
     });
-    DisplayAndTouch {
+    Hardware {
         display,
         touch,
+        usb,
+        usb_vbus,
         _backlight: backlight,
         _touch_reset: touch_reset,
     }
