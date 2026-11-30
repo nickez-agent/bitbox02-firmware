@@ -9,7 +9,7 @@ import semver
 
 from bitbox02.communication import bitbox_api_protocol as protocol
 from bitbox02.communication.communication import TransportLayer
-from bitbox02.communication.devices import BITBOX02MULTI
+from bitbox02.communication.devices import BITBOX02MULTI, BITBOX03
 from bitbox02.communication.generated import hww_pb2 as hww
 from bitbox02.communication.generated import keystore_pb2 as keystore
 
@@ -24,7 +24,12 @@ class TestSession(unittest.TestCase):
                 with self.subTest(version=version, discover_version=discover_version):
                     self._check_session_setup(version, discover_version)
 
-    def _check_session_setup(self, version: str, discover_version: bool) -> None:
+    def test_bitbox03_without_serial_number(self) -> None:
+        self._check_session_setup("v9.30.0", False, BITBOX03)
+
+    def _check_session_setup(
+        self, version: str, discover_version: bool, product: str = BITBOX02MULTI
+    ) -> None:
         events = []
         transport = mock.Mock(spec=TransportLayer)
         transport.generate_cid.return_value = 123
@@ -35,7 +40,8 @@ class TestSession(unittest.TestCase):
             events.append(data)
             if data == protocol.HwwRequestCode.REQ_INFO:
                 encoded = version.encode("ascii")
-                return bytes([len(encoded)]) + encoded + b"\x00\x00\x00\x01"
+                platform = 0x03 if product == BITBOX03 else 0x00
+                return bytes([len(encoded)]) + encoded + bytes([platform, 0x00, 0x00, 0x01])
             self.assertEqual(data, protocol.HwwRequestCode.REQ_RESET)
             return protocol.HwwResponseCode.RSP_ACK
 
@@ -44,8 +50,8 @@ class TestSession(unittest.TestCase):
             None
             if discover_version
             else {
-                "serial_number": version,
-                "product_string": BITBOX02MULTI,
+                "serial_number": "" if product == BITBOX03 else version,
+                "product_string": product,
                 "path": b"device",
             }
         )
@@ -66,8 +72,14 @@ class TestSession(unittest.TestCase):
             "_unlock",
             side_effect=lambda _config: events.append("encrypted unlock"),
         ):
-            protocol.BitBoxCommonAPI(transport, device_info, protocol.BitBoxNoiseConfig())
-        expected = [protocol.HwwRequestCode.REQ_INFO] if discover_version else []
+            api = protocol.BitBoxCommonAPI(transport, device_info, protocol.BitBoxNoiseConfig())
+            self.assertEqual(
+                api.version, semver.VersionInfo.parse(version[1:]).replace(prerelease=None)
+            )
+            self.assertEqual(api.edition, protocol.BitBox02Edition.MULTI)
+        expected = (
+            [protocol.HwwRequestCode.REQ_INFO] if discover_version or product == BITBOX03 else []
+        )
         if version != "v9.27.2":
             expected.append(protocol.HwwRequestCode.REQ_RESET)
         if version == "v9.27.2":

@@ -19,6 +19,7 @@ BITBOX02PLUS_MULTI_BOOTLOADER = "BitBox02 Nova Multi bl"
 BITBOX02PLUS_BTC_BOOTLOADER = "BitBox02 Nova BTC-only bl"
 BITBOX02PLUS_MULTI = "BitBox02 Nova Multi"
 BITBOX02PLUS_BTC = "BitBox02 Nova BTC-only"
+BITBOX03 = "BitBox03"
 
 
 class TooManyFoundException(Exception):
@@ -107,6 +108,7 @@ def get_any_bitbox02s() -> List[DeviceInfo]:
     devices.extend(get_bitbox02btc_devices())
     devices.extend(get_devices(BITBOX02PLUS_MULTI))
     devices.extend(get_devices(BITBOX02PLUS_BTC))
+    devices.extend(get_devices(BITBOX03))
     return devices
 
 
