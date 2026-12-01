@@ -290,6 +290,7 @@ fn main() -> Result<(), &'static str> {
         lvgl_build.file(lvgl_dir.join(source));
     }
     if chip.is_some() {
+        lvgl_build.opt_level(3);
         let adapter = manifest_dir.join("dma2d_stm32u5.c");
         println!("cargo::rerun-if-changed={}", adapter.display());
         lvgl_build.file(adapter);
