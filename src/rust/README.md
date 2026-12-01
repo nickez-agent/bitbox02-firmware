@@ -6,6 +6,8 @@ to advance. The demo does not initialize a wallet or run the USB wallet service.
 
 Animation follows display presentation: LTDC's vertical-blank reload interrupt on hardware,
 and vsync in the desktop preview. Missed frames are skipped using elapsed time.
+Firmware RTT logs report achieved FPS every five seconds, counting completed framebuffer swaps.
+Unchanged frames that the panel scans out again are not counted.
 
 From the repository root, build for either `testboard` or `dev-kit`:
 

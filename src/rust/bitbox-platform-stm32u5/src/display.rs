@@ -195,6 +195,8 @@ pub struct Display {
     addresses: [u32; 2],
     dsi: Dsi,
     ltdc: Ltdc,
+    presented_frames: u32,
+    fps_started: u32,
     active: bool,
     _panel_reset: Output<'static>,
 }
@@ -244,6 +246,8 @@ impl Display {
             buffers: Some([&mut back.0, &mut front.0]),
             dsi,
             ltdc,
+            presented_frames: 0,
+            fps_started: crate::tick_ms(),
             active: true,
             _panel_reset: panel_reset,
         })
@@ -267,10 +271,25 @@ impl Display {
             self.active = false;
             return Err(error);
         }
+        self.presented_frames = self.presented_frames.wrapping_add(1);
         Ok(())
     }
 
-    pub fn log_status(&self) {
+    pub fn log_status(&mut self) {
+        let now = crate::tick_ms();
+        let elapsed = now.wrapping_sub(self.fps_started);
+        if elapsed != 0 {
+            let fps_tenths = u64::from(self.presented_frames) * 10_000 / u64::from(elapsed);
+            log::info!(
+                "Display: {}.{} FPS ({} frames / {} ms)",
+                fps_tenths / 10,
+                fps_tenths % 10,
+                self.presented_frames,
+                elapsed,
+            );
+            self.presented_frames = 0;
+            self.fps_started = now;
+        }
         self.dsi.log_status();
     }
 }

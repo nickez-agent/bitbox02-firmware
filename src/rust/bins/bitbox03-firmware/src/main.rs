@@ -202,7 +202,7 @@ fn main() -> ! {
         }
         if now.wrapping_sub(last_display_status) >= 5000 {
             if let Some(display) = &display {
-                display.borrow().log_status();
+                display.borrow_mut().log_status();
             }
             last_display_status = now;
         }
