@@ -286,6 +286,8 @@ struct App {
     startup_task: Option<util::bb02_async::Task<'static, ()>>,
     transport: Option<bitbox02_rust::hww::transport::HwwTransport<BitBox03>>,
     started_at: Instant,
+    screen_demo_enabled: bool,
+    screen_demo: Option<bitbox03::ui::screen_demo::ScreenDemo>,
 }
 
 impl App {
@@ -306,6 +308,8 @@ impl App {
             startup_task: Default::default(),
             transport: Default::default(),
             started_at: Instant::now(),
+            screen_demo_enabled: false,
+            screen_demo: None,
         }
     }
 }
@@ -441,7 +445,14 @@ impl App {
         let framebuffer_ptr = NonNull::from(&mut *framebuffer);
         disp.set_user_data(Some(framebuffer));
 
-        self.bitbox.init(disp);
+        if self.screen_demo_enabled {
+            self.screen_demo = Some(bitbox03::ui::screen_demo::ScreenDemo::new(
+                disp,
+                get_current_time_ms(),
+            ));
+        } else {
+            self.bitbox.init(disp);
+        }
 
         let touchscreen = TouchScreen::new();
 
@@ -652,6 +663,11 @@ impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::WakeUp => {
+                if let Some(demo) = &mut self.screen_demo {
+                    demo.update(get_current_time_ms());
+                    lvgl::timer::handler();
+                    return;
+                }
                 let now_ms = self.started_at.elapsed().as_millis() as u64;
                 // Read data from TCP client
                 let mut inbound_out = self.inbound_out.take();
@@ -724,7 +740,9 @@ impl ApplicationHandler<UserEvent> for App {
         }
         self.create_window(event_loop, None)
             .expect("failed to create initial window");
-        self.startup_task = Some(Box::pin(<BitBox03 as Hal>::System::startup()));
+        if !self.screen_demo_enabled {
+            self.startup_task = Some(Box::pin(<BitBox03 as Hal>::System::startup()));
+        }
     }
 }
 
@@ -748,6 +766,10 @@ impl AppError {
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 struct Args {
+    /// Run the looping display showcase without starting a wallet or host connection.
+    #[arg(long)]
+    screen_demo: bool,
+
     /// Pre seed the simulated bitbox with empty password and the following bip39 seed phrase "boring mistake dish oyster truth pigeon viable emerge sort crash wire portion cannon couple enact box walk height pull today solid off enable tide"
     #[arg(long)]
     preseed: bool,
@@ -784,9 +806,12 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
 
     let mut app = App::new(bitbox);
-    app.transport = init_hww(&mut bitbox, &args);
-    if app.transport.is_none() {
-        return Err(Box::new(AppError::new("Failed to init hww")));
+    app.screen_demo_enabled = args.screen_demo;
+    if !args.screen_demo {
+        app.transport = init_hww(&mut bitbox, &args);
+        if app.transport.is_none() {
+            return Err(Box::new(AppError::new("Failed to init hww")));
+        }
     }
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
     event_loop.set_control_flow(ControlFlow::Poll);
@@ -794,10 +819,18 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     // "Accept incoming connections" thread
     thread::spawn({
         let el_proxy = event_loop.create_proxy();
-        let Ok(listener) = TcpListener::bind(("0.0.0.0", args.port)) else {
-            return Err(Box::new(AppError::new("Failed to bind to address!")));
+        let listener = if args.screen_demo {
+            None
+        } else {
+            Some(
+                TcpListener::bind(("0.0.0.0", args.port))
+                    .map_err(|_| Box::new(AppError::new("Failed to bind to address!")))?,
+            )
         };
         move || {
+            let Some(listener) = listener else {
+                return;
+            };
             // Use this counter to ensure that we only connect to a single client.
             let counter = Arc::new(AtomicU32::new(0));
 

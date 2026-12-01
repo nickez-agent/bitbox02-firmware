@@ -23,6 +23,10 @@ pub enum LvDisplayBufferError {
 }
 
 impl LvDisplay {
+    pub fn get_default() -> Option<Self> {
+        NonNull::new(unsafe { ffi::lv_display_get_default() }).map(|raw| Self { raw })
+    }
+
     pub fn new(hor_res: i32, ver_res: i32) -> Option<Self> {
         NonNull::new(unsafe { ffi::lv_display_create(hor_res, ver_res) }).map(|raw| Self { raw })
     }

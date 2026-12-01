@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use alloc::{rc::Rc, vec::Vec};
+use core::{cell::Cell, ffi::CStr};
+
+use bitbox_lvgl::{
+    self as lvgl, BitboxLabel, LabelExt, LvDisplay, LvFont, LvGradDir, LvObj, LvObjFlag, ObjExt,
+};
+
+const SCENE_MS: u32 = 10_000;
+const FRAME_MS: u32 = 33;
+const INK: u32 = 0x080c16;
+const WHITE: u32 = 0xf3f6ff;
+const MUTED: u32 = 0x8995ae;
+const COLORS: [u32; 5] = [0x58f5cb, 0x39cfff, 0x8270ff, 0xee76c7, 0xffb875];
+const TITLES: [&CStr; 3] = [
+    c"Color comes\nto life.",
+    c"Clarity in\nevery detail.",
+    c"A world\nin motion.",
+];
+const CAPTIONS: [&CStr; 3] = [
+    c"A flowing spectrum of light.",
+    c"Fine lines. Beautiful type.",
+    c"Follow the rhythm of the light.",
+];
+const CHAPTERS: [&CStr; 3] = [c"01 / SPECTRUM", c"02 / PRECISION", c"03 / ORBIT"];
+
+pub struct ScreenDemo {
+    display: LvDisplay,
+    previous: Option<LvObj>,
+    screen: Option<LvObj>,
+    scene_root: Option<LvObj>,
+    title: BitboxLabel,
+    caption: BitboxLabel,
+    chapter: BitboxLabel,
+    progress: [LvObj; 3],
+    elements: Vec<LvObj>,
+    advance: Rc<Cell<bool>>,
+    scene: usize,
+    started: u32,
+    last_frame: u32,
+}
+
+impl ScreenDemo {
+    pub fn new(display: LvDisplay, now: u32) -> Self {
+        let previous = display.screen_active().unwrap();
+        let screen = LvObj::new().unwrap();
+        style_object(&screen, INK);
+        screen.add_flag(LvObjFlag::LV_OBJ_FLAG_CLICKABLE);
+        let advance = Rc::new(Cell::new(false));
+        let tapped = Rc::clone(&advance);
+        screen.add_click_cb(move || tapped.set(true)).unwrap();
+
+        label(
+            &screen,
+            c"BitBox03",
+            36,
+            32,
+            lvgl::fonts::INTER_BOLD_32,
+            WHITE,
+        );
+        label(
+            &screen,
+            c"DISPLAY DEMO",
+            281,
+            42,
+            lvgl::fonts::INTER_MEDIUM_20,
+            MUTED,
+        );
+        let title = label(
+            &screen,
+            TITLES[0],
+            36,
+            104,
+            lvgl::fonts::INTER_BOLD_48,
+            WHITE,
+        );
+        title.set_style_text_line_space(0, 0);
+        let caption = label(
+            &screen,
+            CAPTIONS[0],
+            36,
+            226,
+            lvgl::fonts::INTER_MEDIUM_20,
+            MUTED,
+        );
+
+        let chapter = label(
+            &screen,
+            CHAPTERS[0],
+            36,
+            690,
+            lvgl::fonts::INTER_MEDIUM_20,
+            COLORS[0],
+        );
+        label(
+            &screen,
+            c"Tap anywhere to explore",
+            36,
+            728,
+            lvgl::fonts::INTER_MEDIUM_20,
+            MUTED,
+        );
+        let progress =
+            core::array::from_fn(|i| object(&screen, 36 + i as i32 * 140, 776, 128, 3, 0x263149));
+        display.screen_load(screen);
+        let screen = display.screen_active().unwrap();
+        let mut demo = Self {
+            display,
+            previous: Some(previous),
+            screen: Some(screen),
+            scene_root: None,
+            title,
+            caption,
+            chapter,
+            progress,
+            elements: Vec::new(),
+            advance,
+            scene: 0,
+            started: now,
+            last_frame: now.wrapping_sub(FRAME_MS),
+        };
+        demo.select_scene(0, now);
+        demo.update(now);
+        demo
+    }
+
+    pub fn update(&mut self, now: u32) {
+        if self.advance.replace(false) || now.wrapping_sub(self.started) >= SCENE_MS {
+            self.select_scene((self.scene + 1) % TITLES.len(), now);
+        }
+        if now.wrapping_sub(self.last_frame) < FRAME_MS {
+            return;
+        }
+        self.last_frame = now;
+        let elapsed = now.wrapping_sub(self.started);
+        let phase = (elapsed * 1024 / 6000) as i32;
+        match self.scene {
+            0 => {
+                for (i, ribbon) in self.elements.iter().enumerate() {
+                    let angle = phase + i as i32 * 12;
+                    let height = 190 + wave(angle) * 70 / 1024;
+                    let y = 185 - height / 2 + wave(angle + 180) * 55 / 1024;
+                    ribbon.set_pos(44 + i as i32 * 7, y);
+                    ribbon.set_height(height);
+                }
+            }
+            2 => {
+                for (i, dot) in self.elements.iter().enumerate() {
+                    let orbit = i / 18;
+                    let tail = i as i32 % 18;
+                    let radius = 72 + orbit as i32 * 50;
+                    let direction = if orbit == 1 { -1 } else { 1 };
+                    let angle =
+                        direction * (phase * (3 - orbit as i32) + tail * 9) + orbit as i32 * 341;
+                    let half = (3 + tail * 12 / 17) / 2;
+                    dot.set_pos(
+                        240 + wave(angle) * radius / 1024 - half,
+                        195 + wave(angle + 256) * radius / 1024 - half,
+                    );
+                }
+            }
+            _ => {}
+        }
+        self.progress[self.scene].set_width((128 * elapsed / SCENE_MS).max(1) as i32);
+    }
+
+    fn select_scene(&mut self, scene: usize, now: u32) {
+        self.scene = scene;
+        self.started = now;
+        self.last_frame = now.wrapping_sub(FRAME_MS);
+        self.title.set_text_static(Some(TITLES[scene]));
+        self.caption.set_text_static(Some(CAPTIONS[scene]));
+        self.chapter.set_text_static(Some(CHAPTERS[scene]));
+        self.chapter
+            .set_style_text_color(lvgl::color::hex(COLORS[scene * 2]), 0);
+        self.elements.clear();
+        if let Some(root) = self.scene_root.take() {
+            // No handles or callbacks into the old scene remain.
+            unsafe { root.delete() };
+        }
+        let root = object(self.screen.as_ref().unwrap(), 0, 280, 480, 390, INK);
+        self.elements = build_scene(&root, scene);
+        self.scene_root = Some(root);
+        for i in 0..3 {
+            self.progress[i].set_width(128);
+            self.progress[i].set_style_bg_color(
+                lvgl::color::hex(if i == scene { COLORS[i * 2] } else { 0x263149 }),
+                0,
+            );
+        }
+    }
+}
+
+impl Drop for ScreenDemo {
+    fn drop(&mut self) {
+        self.display.screen_load(self.previous.take().unwrap());
+        // All child handles are private; the only callback owns just the advance flag.
+        unsafe { self.screen.take().unwrap().delete() };
+    }
+}
+
+fn build_scene(root: &LvObj, scene: usize) -> Vec<LvObj> {
+    match scene {
+        0 => (0..56)
+            .map(|i| {
+                let color = palette(i * 1024 / 55);
+                let bar = object(root, 44 + i * 7, 40, 6, 250, color);
+                bar.set_style_radius(3, 0);
+                bar.set_style_bg_grad_color(lvgl::color::hex(dim(color, 36)), 0);
+                bar.set_style_bg_grad_dir(LvGradDir::LV_GRAD_DIR_VER, 0);
+                bar
+            })
+            .collect(),
+        1 => {
+            for (x, bg, fg) in [(36, 0x141d2e, WHITE), (248, WHITE, INK)] {
+                let card = object(root, x, 20, 196, 200, bg);
+                card.set_style_radius(20, 0);
+                label(&card, c"Aa", 20, 16, lvgl::fonts::INTER_BOLD_48, fg);
+                label(
+                    &card,
+                    c"BitBox03",
+                    20,
+                    90,
+                    lvgl::fonts::INTER_REGULAR_24,
+                    fg,
+                );
+                label(
+                    &card,
+                    c"0123456789",
+                    20,
+                    142,
+                    lvgl::fonts::INTER_MEDIUM_20,
+                    fg,
+                );
+            }
+            for i in 0..17 {
+                let value = (i * 255 / 16) as u32;
+                object(root, 36 + i * 24, 246, 24, 58, value * 0x010101);
+            }
+            let pixels = (0..408 * 28)
+                .map(|i| {
+                    if i % 4 == 0 {
+                        [0xff, 0xf6, 0xf3, 0xff]
+                    } else {
+                        [0x16, 0x0c, 0x08, 0xff]
+                    }
+                })
+                .collect();
+            let lines = lvgl::LvCanvas::new(root, pixels, 408, 28).unwrap();
+            lines.set_pos(36, 328);
+            Vec::new()
+        }
+        _ => {
+            for radius in [72, 122, 172] {
+                let ring = object(
+                    root,
+                    240 - radius,
+                    195 - radius,
+                    radius * 2,
+                    radius * 2,
+                    INK,
+                );
+                ring.set_style_radius(radius, 0);
+                ring.set_style_bg_opa(0, 0);
+                ring.set_style_border_width(1, 0);
+                ring.set_style_border_color(lvgl::color::hex(0x263149), 0);
+            }
+            let core = object(root, 215, 170, 50, 50, WHITE);
+            core.set_style_radius(25, 0);
+            core.set_style_bg_grad_color(lvgl::color::hex(COLORS[1]), 0);
+            core.set_style_bg_grad_dir(LvGradDir::LV_GRAD_DIR_VER, 0);
+            (0..3)
+                .flat_map(|orbit| (0..18).map(move |tail| (orbit, tail)))
+                .map(|(orbit, tail)| {
+                    let diameter = 3 + tail * 12 / 17;
+                    let dot = object(
+                        root,
+                        0,
+                        0,
+                        diameter,
+                        diameter,
+                        dim(COLORS[orbit * 2], 24 + tail as u32 * 231 / 17),
+                    );
+                    dot.set_style_radius(diameter, 0);
+                    dot
+                })
+                .collect()
+        }
+    }
+}
+
+fn style_object(obj: &LvObj, color: u32) {
+    obj.remove_flag(LvObjFlag::LV_OBJ_FLAG_SCROLLABLE);
+    obj.remove_flag(LvObjFlag::LV_OBJ_FLAG_CLICKABLE);
+    obj.set_style_bg_color(lvgl::color::hex(color), 0);
+    obj.set_style_bg_opa(255, 0);
+    obj.set_style_border_width(0, 0);
+    obj.set_style_radius(0, 0);
+    obj.set_style_pad_top(0, 0);
+    obj.set_style_pad_bottom(0, 0);
+    obj.set_style_pad_left(0, 0);
+    obj.set_style_pad_right(0, 0);
+}
+
+fn object(parent: &LvObj, x: i32, y: i32, width: i32, height: i32, color: u32) -> LvObj {
+    let obj = LvObj::with_parent(parent).unwrap();
+    style_object(&obj, color);
+    obj.set_pos(x, y);
+    obj.set_size(width, height);
+    obj
+}
+
+fn label(
+    parent: &LvObj,
+    text: &'static CStr,
+    x: i32,
+    y: i32,
+    font: LvFont,
+    color: u32,
+) -> BitboxLabel {
+    let label = BitboxLabel::new(parent).unwrap();
+    label.set_text_static(Some(text));
+    label.set_style_text_font(font, 0);
+    label.set_style_text_color(lvgl::color::hex(color), 0);
+    label.set_pos(x, y);
+    label.remove_flag(LvObjFlag::LV_OBJ_FLAG_CLICKABLE);
+    label
+}
+
+fn dim(color: u32, brightness: u32) -> u32 {
+    let channel = |shift: u32| ((color >> shift) & 255) * brightness / 255;
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+fn palette(position: i32) -> u32 {
+    let position = (position as usize).min(1023) * 4;
+    let index = position / 1024;
+    let fraction = (position % 1024) as u32;
+    let channel = |shift: u32| {
+        let a = (COLORS[index] >> shift) & 255;
+        let b = (COLORS[index + 1] >> shift) & 255;
+        (a * (1024 - fraction) + b * fraction) / 1024
+    };
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+// Integer sine approximation: one turn is 1024, amplitude is 1024.
+fn wave(phase: i32) -> i32 {
+    let phase = phase.rem_euclid(1024);
+    let x = phase % 512;
+    let product = x * (512 - x);
+    let value = 16 * product * 1024 / (5 * 512 * 512 - 4 * product);
+    if phase < 512 { value } else { -value }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::test_util::{ScriptedTouch, lock_and_init, pump_for};
+
+    #[test]
+    fn test_screen_demo_navigation_and_cleanup() {
+        let _lock = lock_and_init();
+        let display = LvDisplay::get_default().unwrap();
+        let previous = display.screen_active().unwrap().as_ptr();
+        let mut demo = ScreenDemo::new(display, 0);
+        let mut touch = ScriptedTouch::new();
+        pump_for(40);
+        assert_eq!(demo.scene, 0);
+
+        // Tap over the artwork: decorative objects must not swallow the screen's click.
+        for (expected, x, y) in [(1, 180, 475), (2, 100, 400), (0, 240, 475)] {
+            touch.tap(x, y);
+            demo.update(100);
+            pump_for(40);
+            assert_eq!(demo.scene, expected);
+        }
+
+        for cycle in 1..=60 {
+            demo.update(100 + cycle * SCENE_MS);
+            pump_for(20);
+            assert_eq!(demo.scene, cycle as usize % 3);
+        }
+        drop(demo);
+        pump_for(40);
+        assert_eq!(
+            LvDisplay::get_default()
+                .unwrap()
+                .screen_active()
+                .unwrap()
+                .as_ptr(),
+            previous,
+        );
+    }
+
+    #[test]
+    fn test_screen_demo_tick_wrap() {
+        let _lock = lock_and_init();
+        let start = u32::MAX - 1000;
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), start);
+        demo.update(start.wrapping_add(SCENE_MS - 1));
+        assert_eq!(demo.scene, 0);
+        demo.update(start.wrapping_add(SCENE_MS));
+        assert_eq!(demo.scene, 1);
+        demo.update(start.wrapping_add(SCENE_MS + 1));
+        assert_eq!(demo.scene, 1);
+    }
+}

@@ -22,6 +22,7 @@ pub mod keypad;
 pub mod menu;
 pub mod nav_button;
 pub mod recovery_words;
+pub mod screen_demo;
 pub mod slide_to_confirm;
 pub mod status;
 #[cfg(test)]

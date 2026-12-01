@@ -1,3 +1,26 @@
+# BitBox03 screen demo
+
+The temporary default `screen-demo` feature in `bitbox03-firmware` replaces wallet startup with
+a display showcase. Spectrum, precision, and orbit scenes cycle every ten seconds; tap anywhere
+to advance. The demo does not initialize a wallet or run the USB wallet service.
+
+From the repository root, build for either `testboard` or `dev-kit`:
+
+```sh
+source ~/.venv/bin/activate
+./scripts/dev_exec.sh make firmware PRODUCT=bitbox03 BOARD=testboard
+```
+
+To build the original wallet functionality again, pass `CARGOFLAGS=--no-default-features` to
+the same command, or remove `screen-demo` from the firmware crate's default features.
+
+Preview on the desktop with:
+
+```sh
+./scripts/bootstrap-cargo-config
+cargo run --manifest-path test/simulator-graphical-bb03/Cargo.toml -- --screen-demo
+```
+
 # Enums
 
 arm-none-eabi-gcc compiles with -fshort-enums by default. This means that if all variants of an
