@@ -9,6 +9,9 @@ and vsync in the desktop preview. Missed frames are skipped using elapsed time.
 Firmware RTT logs report achieved FPS every five seconds, counting completed framebuffer swaps.
 Unchanged frames that the panel scans out again are not counted.
 
+Both hardware boards use DMA2D for supported fills and image copies/blends, sleeping until its
+completion interrupt. Rounded shapes, gradients, and text still use the software renderer.
+
 From the repository root, build for either `testboard` or `dev-kit`:
 
 ```sh

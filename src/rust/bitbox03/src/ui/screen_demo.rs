@@ -136,6 +136,10 @@ impl ScreenDemo {
         }
         let elapsed = now.wrapping_sub(self.started);
         let phase = (elapsed * 1024 / 6000) as i32;
+        if !self.elements.is_empty() {
+            // Contain child invalidations so LVGL's region list cannot overflow to a full redraw.
+            self.scene_root.as_ref().unwrap().invalidate();
+        }
         match self.scene {
             0 => {
                 for (i, ribbon) in self.elements.iter().enumerate() {
@@ -362,7 +366,9 @@ fn wave(phase: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::test_util::{ScriptedTouch, coords, lock_and_init, pump_for};
+    use crate::ui::test_util::{
+        ScriptedTouch, coords, lock_and_init, pump_for, take_flushed_areas,
+    };
 
     fn geometry(demo: &ScreenDemo) -> Vec<[i32; 4]> {
         demo.elements
@@ -431,6 +437,28 @@ mod tests {
             let previous = geometry(&demo);
             demo.update(now);
             assert_ne!(geometry(&demo), previous);
+        }
+    }
+
+    #[test]
+    fn test_screen_demo_redraw_stays_within_artwork_and_progress() {
+        let _lock = lock_and_init();
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), 0);
+        for scene in [0, 2] {
+            demo.select_scene(scene, 0);
+            demo.update(0);
+            take_flushed_areas();
+            for now in [8, 16, 83, 166, 1000, 2500, 9999] {
+                demo.update(now);
+                let areas = take_flushed_areas();
+                assert!(!areas.is_empty());
+                for area in areas {
+                    assert!(
+                        (area.y1 >= 280 && area.y2 < 670) || (area.y1 >= 776 && area.y2 < 779),
+                        "scene {scene} at {now} ms redrew outside artwork/progress: {area:?}",
+                    );
+                }
+            }
         }
     }
 

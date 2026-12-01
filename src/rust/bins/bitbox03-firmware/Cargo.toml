@@ -15,9 +15,11 @@ screen-demo = []
 board-stm32u5g9j-tb = [
     "dep:bitbox-board-testboard",
     "bitbox-platform-stm32u5/stm32u5g9",
+    "bitbox-lvgl/stm32u5g9",
 ]
 board-stm32u5a9j-dk = [
     "bitbox-platform-stm32u5/stm32u5a9",
+    "bitbox-lvgl/stm32u5a9",
     "dep:bitbox-board-stm32u5a9j-dk",
     "dep:bitbox-board-stm32u5a9j-dk-build",
 ]

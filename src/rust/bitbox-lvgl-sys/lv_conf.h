@@ -357,14 +357,16 @@
 #endif
 
 /** Accelerate blends, fills, etc. with STM32 DMA2D */
-#define LV_USE_DRAW_DMA2D 0
+#ifdef BITBOX_LVGL_STM32U5
+    #define LV_USE_DRAW_DMA2D 1
+#else
+    #define LV_USE_DRAW_DMA2D 0
+#endif
 #if LV_USE_DRAW_DMA2D
-    #define LV_DRAW_DMA2D_HAL_INCLUDE "stm32h7xx_hal.h"
+    #define LV_DRAW_DMA2D_HAL_INCLUDE "stm32u5xx_hal.h"
 
-    /* if enabled, the user is required to call `lv_draw_dma2d_transfer_complete_interrupt_handler`
-     * upon receiving the DMA2D global interrupt
-     */
-    #define LV_USE_DRAW_DMA2D_INTERRUPT 0
+    /* Arm TCIE with START; the bare-metal adapter supplies the wait without an OS. */
+    #define LV_USE_DRAW_DMA2D_INTERRUPT 1
 #endif
 
 /** Draw using cached OpenGLES textures. Requires LV_USE_OPENGLES */

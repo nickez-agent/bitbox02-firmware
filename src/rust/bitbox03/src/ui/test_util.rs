@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 use std::vec;
+use std::vec::Vec;
 
 use core::ptr::NonNull;
 
@@ -28,6 +29,7 @@ pub(crate) extern "C" fn now_ms() -> u32 {
 }
 
 static LVGL_TEST_LOCK: Mutex<()> = Mutex::new(());
+static FLUSHED_AREAS: Mutex<Vec<LvArea>> = Mutex::new(Vec::new());
 static INIT: Once = Once::new();
 
 /// Serializes tests and lazily brings up LVGL with a headless 480×800 display and a tick
@@ -53,9 +55,16 @@ pub(crate) fn lock_and_init() -> MutexGuard<'static, ()> {
             .expect("set display buffers");
         // Dropping the handle does not delete the LVGL display; it lives for the whole
         // test process.
-        display.set_flush_cb(|_display, _area, _px_map| {});
+        display.set_flush_cb(|_display, area, _px_map| {
+            FLUSHED_AREAS.lock().unwrap().push(*area);
+        });
     });
+    FLUSHED_AREAS.lock().unwrap().clear();
     guard
+}
+
+pub(crate) fn take_flushed_areas() -> Vec<LvArea> {
+    core::mem::take(&mut *FLUSHED_AREAS.lock().unwrap())
 }
 
 /// Runs the LVGL timer loop (input reading, layout, animation, rendering) for `ms`.
