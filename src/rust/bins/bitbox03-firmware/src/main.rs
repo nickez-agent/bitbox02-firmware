@@ -103,6 +103,7 @@ fn main() -> ! {
                     }
                 }
             });
+            driver.borrow_mut().begin_frame();
             #[cfg(feature = "screen-demo")]
             {
                 screen_demo = Some(bitbox03::ui::screen_demo::ScreenDemo::new(
@@ -198,6 +199,9 @@ fn main() -> ! {
         let now = bitbox_platform_stm32u5::tick_ms();
         #[cfg(feature = "screen-demo")]
         if let Some(demo) = &mut screen_demo {
+            if let Some(display) = &display {
+                display.borrow_mut().begin_frame();
+            }
             demo.update(now);
         }
         if now.wrapping_sub(last_display_status) >= 5000 {
@@ -205,6 +209,9 @@ fn main() -> ! {
                 display.borrow_mut().log_status();
             }
             last_display_status = now;
+        }
+        if let Some(display) = &display {
+            display.borrow_mut().begin_frame();
         }
         bitbox_lvgl::timer::handler();
         // Consume notifications latched while processing work before sleeping.

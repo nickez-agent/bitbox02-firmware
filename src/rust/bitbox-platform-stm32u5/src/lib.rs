@@ -5,6 +5,9 @@
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 pub mod display;
 
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod display_stats;
+
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 pub mod flash;
 

@@ -10,6 +10,9 @@ use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, Ordering};
 use cortex_m::peripheral::NVIC;
 use embassy_stm32::{Peri, gpio::Output, peripherals};
+use embassy_time::Instant;
+
+use crate::display_stats::FrameStats;
 
 pub const WIDTH: usize = 480;
 pub const HEIGHT: usize = 800;
@@ -195,7 +198,8 @@ pub struct Display {
     addresses: [u32; 2],
     dsi: Dsi,
     ltdc: Ltdc,
-    presented_frames: u32,
+    frame_stats: FrameStats,
+    frame_period_us: u64,
     fps_started: u32,
     active: bool,
     _panel_reset: Output<'static>,
@@ -225,13 +229,14 @@ impl Display {
             let mut dsi = Dsi::new()?;
             let (back, front) = framebuffers();
             let ltdc = Ltdc::new(front.0.as_ptr() as u32)?;
+            let frame_period_us = ltdc.frame_period_us()?;
             log::info!("DSI PHY initialized; waiting 150 ms after panel reset");
             delay(150);
             log::info!("Panel reset delay complete; initializing panel");
             dsi.init_panel()?;
-            Ok((dsi, ltdc, back, front))
+            Ok((dsi, ltdc, back, front, frame_period_us))
         })();
-        let (dsi, ltdc, back, front) = match initialized {
+        let (dsi, ltdc, back, front, frame_period_us) = match initialized {
             Ok(initialized) => initialized,
             Err(error) => {
                 reset_controllers();
@@ -246,7 +251,8 @@ impl Display {
             buffers: Some([&mut back.0, &mut front.0]),
             dsi,
             ltdc,
-            presented_frames: 0,
+            frame_stats: FrameStats::default(),
+            frame_period_us,
             fps_started: crate::tick_ms(),
             active: true,
             _panel_reset: panel_reset,
@@ -258,6 +264,11 @@ impl Display {
         self.buffers.take()
     }
 
+    /// Call before preparing a frame; attempts without a swap are not counted.
+    pub fn begin_frame(&mut self) {
+        self.frame_stats.begin_frame(Instant::now().as_micros());
+    }
+
     pub fn present(&mut self, buffer: Buffer) -> Result<(), Error> {
         if !self.active {
             return Ok(());
@@ -266,12 +277,14 @@ impl Display {
             Buffer::First => 0,
             Buffer::Second => 1,
         }];
+        let ready_us = Instant::now().as_micros();
         if let Err(error) = self.ltdc.present(address) {
             reset_controllers();
             self.active = false;
             return Err(error);
         }
-        self.presented_frames = self.presented_frames.wrapping_add(1);
+        self.frame_stats
+            .presented(ready_us, Instant::now().as_micros(), self.frame_period_us);
         Ok(())
     }
 
@@ -279,15 +292,35 @@ impl Display {
         let now = crate::tick_ms();
         let elapsed = now.wrapping_sub(self.fps_started);
         if elapsed != 0 {
-            let fps_tenths = u64::from(self.presented_frames) * 10_000 / u64::from(elapsed);
+            let stats = self.frame_stats.take_report();
+            let fps_tenths = u64::from(stats.frames) * 10_000 / u64::from(elapsed);
             log::info!(
                 "Display: {}.{} FPS ({} frames / {} ms)",
                 fps_tenths / 10,
                 fps_tenths % 10,
-                self.presented_frames,
+                stats.frames,
                 elapsed,
             );
-            self.presented_frames = 0;
+            log::info!(
+                "Render deadlines missed: {} ({} / {} timed frames late; budget {} us)",
+                stats.missed_deadlines,
+                stats.late_frames,
+                stats.timed_frames,
+                self.frame_period_us,
+            );
+            log::info!(
+                "Frame timing: render avg/max {}/{} us; swap wait avg/max {}/{} us",
+                stats
+                    .render_us
+                    .checked_div(u64::from(stats.timed_frames))
+                    .unwrap_or(0),
+                stats.max_render_us,
+                stats
+                    .wait_us
+                    .checked_div(u64::from(stats.frames))
+                    .unwrap_or(0),
+                stats.max_wait_us,
+            );
             self.fps_started = now;
         }
         self.dsi.log_status();
@@ -309,6 +342,16 @@ fn LTDC() {
 }
 
 impl Ltdc {
+    fn frame_period_us(&self) -> Result<u64, Error> {
+        let pixel_clock =
+            unsafe { ffi::HAL_RCCEx_GetPeriphCLKFreq(ffi::BITBOX_RCC_PERIPHCLK_LTDC) };
+        if pixel_clock == 0 {
+            return Err(Error::Failed("LTDC pixel clock"));
+        }
+        let pixels = u64::from(self.0.Init.TotalWidth + 1) * u64::from(self.0.Init.TotalHeigh + 1);
+        Ok((pixels * 1_000_000).div_ceil(u64::from(pixel_clock)))
+    }
+
     fn new(framebuffer: u32) -> Result<Self, Error> {
         let mut handle = ffi::LTDC_HandleTypeDef {
             Instance: pac::LTDC.as_ptr().cast(),
