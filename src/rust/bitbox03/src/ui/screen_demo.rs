@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use alloc::{rc::Rc, vec::Vec};
+use alloc::{format, rc::Rc, vec::Vec};
 use core::{cell::Cell, ffi::CStr};
 
 use bitbox_lvgl::{
-    self as lvgl, BitboxLabel, LabelExt, LvDisplay, LvFont, LvGradDir, LvObj, LvObjFlag, ObjExt,
+    self as lvgl, BitboxLabel, LabelExt, LvDisplay, LvFont, LvGradDir, LvObj, LvObjFlag,
+    LvTextAlign, ObjExt,
 };
 
 const SCENE_MS: u32 = 10_000;
@@ -32,6 +33,9 @@ pub struct ScreenDemo {
     title: BitboxLabel,
     caption: BitboxLabel,
     chapter: BitboxLabel,
+    fps: BitboxLabel,
+    fps_sample: Option<(u32, u32)>,
+    fps_tenths: Option<u64>,
     progress: [LvObj; 3],
     elements: Vec<LvObj>,
     advance: Rc<Cell<bool>>,
@@ -57,14 +61,16 @@ impl ScreenDemo {
             lvgl::fonts::INTER_BOLD_32,
             WHITE,
         );
-        label(
+        let fps = label(
             &screen,
-            c"DISPLAY DEMO",
+            c"--.- FPS",
             281,
             42,
             lvgl::fonts::INTER_MEDIUM_20,
             MUTED,
         );
+        fps.set_width(163);
+        fps.set_style_text_align(LvTextAlign::LV_TEXT_ALIGN_RIGHT, 0);
         let title = label(
             &screen,
             TITLES[0],
@@ -111,6 +117,9 @@ impl ScreenDemo {
             title,
             caption,
             chapter,
+            fps,
+            fps_sample: None,
+            fps_tenths: None,
             progress,
             elements: Vec::new(),
             advance,
@@ -120,6 +129,27 @@ impl ScreenDemo {
         demo.select_scene(0, now);
         demo.update(now);
         demo
+    }
+
+    /// Samples a wrapping count of completed presentations.
+    pub fn update_fps(&mut self, now: u32, presented_frames: u32) {
+        let Some((started, previous_frames)) = self.fps_sample else {
+            self.fps_sample = Some((now, presented_frames));
+            return;
+        };
+        let elapsed = now.wrapping_sub(started);
+        if elapsed < 1000 {
+            return;
+        }
+        let frames = presented_frames.wrapping_sub(previous_frames);
+        let tenths = u64::from(frames) * 10_000 / u64::from(elapsed);
+        self.fps_sample = Some((now, presented_frames));
+        if self.fps_tenths != Some(tenths) {
+            self.fps
+                .set_text(&format!("{}.{} FPS", tenths / 10, tenths % 10))
+                .unwrap();
+            self.fps_tenths = Some(tenths);
+        }
     }
 
     pub fn update(&mut self, now: u32) {
@@ -381,6 +411,10 @@ mod tests {
             .collect()
     }
 
+    fn within_fps_header(area: &lvgl::LvArea) -> bool {
+        area.x1 >= 270 && area.x2 < 456 && area.y1 >= 30 && area.y2 < 80
+    }
+
     #[test]
     fn test_screen_demo_navigation_and_cleanup() {
         let _lock = lock_and_init();
@@ -441,21 +475,66 @@ mod tests {
     }
 
     #[test]
-    fn test_screen_demo_redraw_stays_within_artwork_and_progress() {
+    fn test_update_fps() {
         let _lock = lock_and_init();
         let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), 0);
+        demo.update_fps(0, 100);
+        take_flushed_areas();
+        for now in 1..1000 {
+            demo.update_fps(now, 100);
+        }
+        assert_eq!(demo.fps.get_text().unwrap().to_str().unwrap(), "--.- FPS");
+        demo.display.refresh_now();
+        assert!(take_flushed_areas().is_empty());
+
+        demo.update_fps(1000, 125);
+        assert_eq!(demo.fps.get_text().unwrap().to_str().unwrap(), "25.0 FPS");
+        demo.display.refresh_now();
+        let areas = take_flushed_areas();
+        assert!(!areas.is_empty());
+        for area in areas {
+            assert!(within_fps_header(&area));
+        }
+
+        demo.update_fps(2200, 155);
+        assert_eq!(demo.fps.get_text().unwrap().to_str().unwrap(), "25.0 FPS");
+        demo.display.refresh_now();
+        assert!(take_flushed_areas().is_empty());
+
+        demo.update_fps(3200, 155);
+        assert_eq!(demo.fps.get_text().unwrap().to_str().unwrap(), "0.0 FPS");
+    }
+
+    #[test]
+    fn test_update_fps_wrap() {
+        let _lock = lock_and_init();
+        let start = u32::MAX - 500;
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), start);
+        demo.update_fps(start, u32::MAX - 10);
+        demo.update_fps(start.wrapping_add(1250), 29);
+        assert_eq!(demo.fps.get_text().unwrap().to_str().unwrap(), "32.0 FPS");
+    }
+
+    #[test]
+    fn test_screen_demo_redraw_stays_within_changing_regions() {
+        let _lock = lock_and_init();
         for scene in [0, 2] {
+            let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), 0);
             demo.select_scene(scene, 0);
+            demo.update_fps(0, 0);
             demo.update(0);
             take_flushed_areas();
-            for now in [8, 16, 83, 166, 1000, 2500, 9999] {
+            for (frame, now) in [8, 16, 83, 166, 1000, 2500, 9999].into_iter().enumerate() {
+                demo.update_fps(now, frame as u32 + 1);
                 demo.update(now);
                 let areas = take_flushed_areas();
                 assert!(!areas.is_empty());
                 for area in areas {
                     assert!(
-                        (area.y1 >= 280 && area.y2 < 670) || (area.y1 >= 776 && area.y2 < 779),
-                        "scene {scene} at {now} ms redrew outside artwork/progress: {area:?}",
+                        (area.y1 >= 280 && area.y2 < 670)
+                            || (area.y1 >= 776 && area.y2 < 779)
+                            || within_fps_header(&area),
+                        "scene {scene} at {now} ms redrew outside artwork/progress/FPS: {area:?}",
                     );
                 }
             }

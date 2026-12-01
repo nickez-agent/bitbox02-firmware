@@ -8,6 +8,8 @@ Animation follows display presentation: LTDC's vertical-blank reload interrupt o
 and vsync in the desktop preview. Missed frames are skipped using elapsed time.
 Firmware RTT logs report achieved FPS every five seconds, counting completed framebuffer swaps.
 Unchanged frames that the panel scans out again are not counted.
+The demo also shows FPS in the top-right corner, sampled once per second from completed
+presentations. The readout's own redraws are included; unchanged readings do not trigger a redraw.
 The same report counts render deadlines missed against one hardware refresh period and shows
 average/maximum render and swap-wait times in microseconds. Idle refresh attempts and time waiting
 for RRIF do not count as render overruns. A slow render can miss several deadlines; scene changes

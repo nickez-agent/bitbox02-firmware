@@ -128,6 +128,8 @@ struct FrameBuffer {
     buf2: NonNull<Argb>,
     /// Which buffer is active
     buf1_active: bool,
+    pending_frame: bool,
+    presented_frames: u32,
     /// Window used to request redraws after LVGL flushes.
     window: Rc<Window>,
     screen_id: ImageId,
@@ -156,6 +158,8 @@ impl FrameBuffer {
             buf1,
             buf2,
             buf1_active: true,
+            pending_frame: false,
+            presented_frames: 0,
             window,
         }
     }
@@ -203,6 +207,7 @@ fn my_flush_cb(display: lvgl::LvDisplay, _area: &lvgl::LvArea, _px_map: *mut u8)
             }
         };
         fb.buf1_active = !fb.buf1_active;
+        fb.pending_frame = true;
         fb.window.request_redraw();
     }
 }
@@ -520,8 +525,12 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::RedrawRequested => {
                 if let Some(demo) = &mut self.screen_demo {
+                    let now = get_current_time_ms();
+                    if let Some(framebuffer) = self.framebuffer {
+                        demo.update_fps(now, unsafe { framebuffer.as_ref() }.presented_frames);
+                    }
                     lvgl::timer::handler();
-                    demo.update(get_current_time_ms());
+                    demo.update(now);
                 }
                 if let Some(surface) = &mut self.surface
                     && let Some(canvas) = &mut self.canvas
@@ -601,6 +610,10 @@ impl ApplicationHandler<UserEvent> for App {
                         window.pre_present_notify();
                     }
                     surface.swap_buffers(gl_context).unwrap();
+                    if framebuffer.pending_frame {
+                        framebuffer.presented_frames = framebuffer.presented_frames.wrapping_add(1);
+                        framebuffer.pending_frame = false;
+                    }
                     if self.screen_demo_enabled {
                         window.request_redraw();
                     }

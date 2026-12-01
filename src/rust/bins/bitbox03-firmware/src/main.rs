@@ -200,7 +200,9 @@ fn main() -> ! {
         #[cfg(feature = "screen-demo")]
         if let Some(demo) = &mut screen_demo {
             if let Some(display) = &display {
-                display.borrow_mut().begin_frame();
+                let mut display = display.borrow_mut();
+                display.begin_frame();
+                demo.update_fps(now, display.presented_frames());
             }
             demo.update(now);
         }

@@ -199,6 +199,7 @@ pub struct Display {
     dsi: Dsi,
     ltdc: Ltdc,
     frame_stats: FrameStats,
+    presented_frames: u32,
     frame_period_us: u64,
     fps_started: u32,
     active: bool,
@@ -252,6 +253,7 @@ impl Display {
             dsi,
             ltdc,
             frame_stats: FrameStats::default(),
+            presented_frames: 0,
             frame_period_us,
             fps_started: crate::tick_ms(),
             active: true,
@@ -267,6 +269,10 @@ impl Display {
     /// Call before preparing a frame; attempts without a swap are not counted.
     pub fn begin_frame(&mut self) {
         self.frame_stats.begin_frame(Instant::now().as_micros());
+    }
+
+    pub fn presented_frames(&self) -> u32 {
+        self.presented_frames
     }
 
     pub fn present(&mut self, buffer: Buffer) -> Result<(), Error> {
@@ -285,6 +291,7 @@ impl Display {
         }
         self.frame_stats
             .presented(ready_us, Instant::now().as_micros(), self.frame_period_us);
+        self.presented_frames = self.presented_frames.wrapping_add(1);
         Ok(())
     }
 
