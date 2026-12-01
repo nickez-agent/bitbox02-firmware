@@ -55,7 +55,7 @@ fn init_clocks() -> Result<(), Error> {
             PLL3N: 9,
             PLL3P: 3,
             PLL3Q: 2,
-            PLL3R: 5,
+            PLL3R: 10,
             PLL3RGE: ffi::RCC_PLLVCIRANGE_1,
             PLL3FRACN: 3072,
             PLL3ClockOut: ffi::RCC_PLL3_DIVP | ffi::RCC_PLL3_DIVR,
@@ -110,7 +110,7 @@ const PANEL_INIT: &[(u8, &[u8], u32)] = &[
     (0xef, &[0x08], 0),
     (0xff, &[0x77, 0x01, 0x00, 0x00, 0x10], 0), // Command 2 BK0 function
     (0xc0, &[0x63, 0x00], 0), // LNESET (Display Line Setting): (0x63+1)*8 = 800 lines
-    (0xc1, &[0x10, 0x10], 0), // PORCTRL (Porch Control): VBP = 16, VFP = 16
+    (0xc1, &[0x10, 0x4c], 0), // PORCTRL (Porch Control): VBP = 16, VFP = 76
     (0xc2, &[0x37, 0x04], 0), // INVSET (Inversion sel. & frame rate control): PCLK=512+(4*16) = 576
     (0xcc, &[0x38], 0),
     (
@@ -275,6 +275,20 @@ impl Display {
         self.presented_frames
     }
 
+    pub fn poll_vsync(&mut self) -> Result<bool, Error> {
+        if !self.active {
+            return Ok(false);
+        }
+        match self.ltdc.poll_vsync() {
+            Ok(ready) => Ok(ready),
+            Err(error) => {
+                reset_controllers();
+                self.active = false;
+                Err(error)
+            }
+        }
+    }
+
     pub fn present(&mut self, buffer: Buffer) -> Result<(), Error> {
         if !self.active {
             return Ok(());
@@ -334,7 +348,10 @@ impl Display {
     }
 }
 
-struct Ltdc(ffi::LTDC_HandleTypeDef);
+struct Ltdc {
+    handle: ffi::LTDC_HandleTypeDef,
+    reload_started: Option<u32>,
+}
 
 static RELOAD_COMPLETE: AtomicBool = AtomicBool::new(false);
 
@@ -355,7 +372,8 @@ impl Ltdc {
         if pixel_clock == 0 {
             return Err(Error::Failed("LTDC pixel clock"));
         }
-        let pixels = u64::from(self.0.Init.TotalWidth + 1) * u64::from(self.0.Init.TotalHeigh + 1);
+        let pixels =
+            u64::from(self.handle.Init.TotalWidth + 1) * u64::from(self.handle.Init.TotalHeigh + 1);
         Ok((pixels * 1_000_000).div_ceil(u64::from(pixel_clock)))
     }
 
@@ -374,7 +392,7 @@ impl Ltdc {
                 AccumulatedActiveW: 47 + WIDTH as u32,
                 AccumulatedActiveH: 19 + HEIGHT as u32,
                 TotalWidth: 47 + WIDTH as u32 + 30,
-                TotalHeigh: 19 + HEIGHT as u32 + 16,
+                TotalHeigh: 19 + HEIGHT as u32 + 76,
                 ..Default::default()
             },
             ..Default::default()
@@ -404,24 +422,40 @@ impl Ltdc {
         RELOAD_COMPLETE.store(false, Ordering::Relaxed);
         NVIC::unpend(pac::Interrupt::LTDC);
         unsafe { NVIC::unmask(pac::Interrupt::LTDC) };
-        Ok(Self(handle))
+        Ok(Self {
+            handle,
+            reload_started: None,
+        })
     }
 
-    fn present(&mut self, framebuffer: u32) -> Result<(), Error> {
-        cortex_m::asm::dsb();
-        unsafe {
-            check(
-                ffi::HAL_LTDC_SetAddress_NoReload(&mut self.0, framebuffer, 0),
-                "LTDC framebuffer address",
-            )
-        }?;
+    fn request_reload(&mut self) {
+        self.reload_started = Some(unsafe { ffi::HAL_GetTick() });
         critical_section::with(|_| {
             pac::LTDC.icr().write(|w| w.set_crrif(Crrif::CLEAR));
             RELOAD_COMPLETE.store(false, Ordering::Relaxed);
             pac::LTDC.ier().modify(|w| w.set_rrie(true));
             pac::LTDC.srcr().write(|w| w.set_vbr(Vbr::RELOAD));
         });
-        let start = unsafe { ffi::HAL_GetTick() };
+    }
+
+    fn poll_vsync(&mut self) -> Result<bool, Error> {
+        if RELOAD_COMPLETE.swap(false, Ordering::AcqRel) {
+            self.reload_started = None;
+            return Ok(true);
+        }
+        if let Some(start) = self.reload_started {
+            if unsafe { ffi::HAL_GetTick() }.wrapping_sub(start) >= 100 {
+                return Err(Error::Timeout("LTDC vertical blanking"));
+            }
+        } else {
+            // RRIF only fires for requested reloads, including frames with no drawing.
+            self.request_reload();
+        }
+        Ok(false)
+    }
+
+    fn wait_for_reload(&mut self) -> Result<(), Error> {
+        let start = self.reload_started.unwrap();
         // The renderer must not reuse the old front buffer until the address has latched.
         while !RELOAD_COMPLETE.load(Ordering::Acquire) {
             if unsafe { ffi::HAL_GetTick() }.wrapping_sub(start) >= 100 {
@@ -431,6 +465,23 @@ impl Ltdc {
             // SysTick wakes us to enforce the timeout if the display stops.
             cortex_m::asm::wfe();
         }
+        self.reload_started = None;
+        Ok(())
+    }
+
+    fn present(&mut self, framebuffer: u32) -> Result<(), Error> {
+        if self.reload_started.is_some() {
+            self.wait_for_reload()?;
+        }
+        cortex_m::asm::dsb();
+        unsafe {
+            check(
+                ffi::HAL_LTDC_SetAddress_NoReload(&mut self.handle, framebuffer, 0),
+                "LTDC framebuffer address",
+            )
+        }?;
+        self.request_reload();
+        self.wait_for_reload()?;
         Ok(())
     }
 }
@@ -481,12 +532,12 @@ impl Dsi {
             HSPolarity: ffi::DSI_HSYNC_ACTIVE_LOW,
             VSPolarity: ffi::DSI_VSYNC_ACTIVE_LOW,
             DEPolarity: ffi::DSI_DATA_ENABLE_ACTIVE_HIGH,
-            HorizontalSyncActive: 13,
-            HorizontalBackPorch: 67,
-            HorizontalLine: 930,
+            HorizontalSyncActive: 27,
+            HorizontalBackPorch: 133,
+            HorizontalLine: 1860,
             VerticalSyncActive: 4,
             VerticalBackPorch: 16,
-            VerticalFrontPorch: 16,
+            VerticalFrontPorch: 76,
             VerticalActive: HEIGHT as u32,
             ..Default::default()
         };

@@ -198,8 +198,6 @@ impl ScreenDemo {
             _ => {}
         }
         self.progress[self.scene].set_width((128 * elapsed / SCENE_MS).max(1) as i32);
-        // Presentation waits for the display; elapsed time skips missed animation frames.
-        self.display.refresh_now();
     }
 
     fn select_scene(&mut self, scene: usize, now: u32) {
@@ -401,6 +399,7 @@ mod tests {
     };
 
     fn geometry(demo: &ScreenDemo) -> Vec<[i32; 4]> {
+        demo.display.refresh_now();
         demo.elements
             .iter()
             .chain(&demo.progress)
@@ -451,6 +450,20 @@ mod tests {
     }
 
     #[test]
+    fn test_screen_demo_update_defers_refresh() {
+        let _lock = lock_and_init();
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), 0);
+        demo.update(33);
+        assert!(take_flushed_areas().is_empty());
+        demo.display.refresh_now();
+        assert!(!take_flushed_areas().is_empty());
+        demo.update(66);
+        assert!(take_flushed_areas().is_empty());
+        demo.display.refresh_now();
+        assert!(!take_flushed_areas().is_empty());
+    }
+
+    #[test]
     fn test_screen_demo_tick_wrap() {
         let _lock = lock_and_init();
         let start = u32::MAX - 1000;
@@ -479,6 +492,7 @@ mod tests {
         let _lock = lock_and_init();
         let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), 0);
         demo.update_fps(0, 100);
+        demo.display.refresh_now();
         take_flushed_areas();
         for now in 1..1000 {
             demo.update_fps(now, 100);
@@ -523,10 +537,12 @@ mod tests {
             demo.select_scene(scene, 0);
             demo.update_fps(0, 0);
             demo.update(0);
+            demo.display.refresh_now();
             take_flushed_areas();
             for (frame, now) in [8, 16, 83, 166, 1000, 2500, 9999].into_iter().enumerate() {
                 demo.update_fps(now, frame as u32 + 1);
                 demo.update(now);
+                demo.display.refresh_now();
                 let areas = take_flushed_areas();
                 assert!(!areas.is_empty());
                 for area in areas {

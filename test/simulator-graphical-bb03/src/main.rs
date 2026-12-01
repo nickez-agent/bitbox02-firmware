@@ -456,10 +456,12 @@ impl App {
         disp.set_user_data(Some(framebuffer));
 
         if self.screen_demo_enabled {
+            disp.delete_refresh_timer();
             self.screen_demo = Some(bitbox03::ui::screen_demo::ScreenDemo::new(
                 disp,
                 get_current_time_ms(),
             ));
+            window.request_redraw();
         } else {
             self.bitbox.init(disp);
         }
@@ -531,6 +533,7 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                     lvgl::timer::handler();
                     demo.update(now);
+                    lvgl::LvDisplay::get_default().unwrap().refresh_now();
                 }
                 if let Some(surface) = &mut self.surface
                     && let Some(canvas) = &mut self.canvas

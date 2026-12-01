@@ -99,12 +99,12 @@ void MX_DSIHOST_DSI_Init(void)
   VidCfg.HSPolarity = DSI_HSYNC_ACTIVE_LOW;
   VidCfg.VSPolarity = DSI_VSYNC_ACTIVE_LOW;
   VidCfg.DEPolarity = DSI_DATA_ENABLE_ACTIVE_HIGH;
-  VidCfg.HorizontalSyncActive = 13;
-  VidCfg.HorizontalBackPorch = 67;
-  VidCfg.HorizontalLine = 930;
+  VidCfg.HorizontalSyncActive = 27;
+  VidCfg.HorizontalBackPorch = 133;
+  VidCfg.HorizontalLine = 1860;
   VidCfg.VerticalSyncActive = 4;
   VidCfg.VerticalBackPorch = 16;
-  VidCfg.VerticalFrontPorch = 16;
+  VidCfg.VerticalFrontPorch = 76;
   VidCfg.VerticalActive = 800;
   VidCfg.LPCommandEnable = DSI_LP_COMMAND_DISABLE;
   VidCfg.LPLargestPacketSize = 0;

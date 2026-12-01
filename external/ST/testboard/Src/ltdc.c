@@ -51,7 +51,7 @@ void MX_LTDC_Init(void)
   hltdc.Init.AccumulatedActiveW = 527;
   hltdc.Init.AccumulatedActiveH = 819;
   hltdc.Init.TotalWidth = 557;
-  hltdc.Init.TotalHeigh = 835;
+  hltdc.Init.TotalHeigh = 895;
   hltdc.Init.Backcolor.Blue = 0;
   hltdc.Init.Backcolor.Green = 0;
   hltdc.Init.Backcolor.Red = 0;

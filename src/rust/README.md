@@ -6,6 +6,10 @@ to advance. The demo does not initialize a wallet or run the USB wallet service.
 
 Animation follows display presentation: LTDC's vertical-blank reload interrupt on hardware,
 and vsync in the desktop preview. Missed frames are skipped using elapsed time.
+The firmware removes LVGL's display refresh timer and refreshes from the main loop after RRIF.
+Idle frames request a reload without changing the framebuffer so the next refresh still follows
+vertical blanking. Input and application timers continue running independently of rendering.
+Hardware timing is approximately 30 Hz: a 15 MHz pixel clock, 558 pixels per line, and 896 lines.
 Firmware RTT logs report achieved FPS every five seconds, counting completed framebuffer swaps.
 Unchanged frames that the panel scans out again are not counted.
 The demo also shows FPS in the top-right corner, sampled once per second from completed
