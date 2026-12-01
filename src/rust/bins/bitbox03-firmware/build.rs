@@ -77,6 +77,11 @@ fn main() {
             out_dir.join("bitbox03-firmware.map").display()
         );
         println!("cargo::rustc-link-arg=-Tbitbox03-firmware.ld");
+        if cfg!(feature = "board-stm32u5g9j-tb") {
+            let gpu_linker = manifest_dir.join("bitbox03-gpu.ld");
+            println!("cargo::rerun-if-changed={}", gpu_linker.display());
+            println!("cargo::rustc-link-arg=-T{}", gpu_linker.display());
+        }
         if std::env::var("PROFILE").expect("PROFILE not set") == "release" {
             println!("cargo::rustc-link-arg=--defsym=__bitbox03_production=1");
         }

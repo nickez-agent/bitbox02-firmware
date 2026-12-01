@@ -168,16 +168,20 @@
      * - bitmaps with transparency may use ARGB8888
      */
     #define LV_DRAW_SW_SUPPORT_RGB565       1
-    #define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED       1
+    #define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED       0
     #define LV_DRAW_SW_SUPPORT_RGB565A8     1
     #define LV_DRAW_SW_SUPPORT_RGB888       1
-    #define LV_DRAW_SW_SUPPORT_XRGB8888     1
+    #ifdef BITBOX_LVGL_STM32U5
+        #define LV_DRAW_SW_SUPPORT_XRGB8888 0
+    #else
+        #define LV_DRAW_SW_SUPPORT_XRGB8888 1
+    #endif
     #define LV_DRAW_SW_SUPPORT_ARGB8888     1
     #define LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED 1
-    #define LV_DRAW_SW_SUPPORT_L8           1
-    #define LV_DRAW_SW_SUPPORT_AL88         1
+    #define LV_DRAW_SW_SUPPORT_L8           0
+    #define LV_DRAW_SW_SUPPORT_AL88         0
     #define LV_DRAW_SW_SUPPORT_A8           1
-    #define LV_DRAW_SW_SUPPORT_I1           1
+    #define LV_DRAW_SW_SUPPORT_I1           0
 
     /* The threshold of the luminance to consider a pixel as
      * active in indexed color format */
@@ -235,17 +239,21 @@
      * - LV_NEMA_HAL_CUSTOM
      * - LV_NEMA_HAL_STM32 */
     #define LV_USE_NEMA_HAL LV_NEMA_HAL_CUSTOM
-    #define LV_USE_NEMA_LIB LV_NEMA_LIB_M33_REVC
+    #if defined(STM32U5G9xx)
+        #define LV_USE_NEMA_LIB LV_NEMA_LIB_M33_NEMAPVG
+        #define LV_USE_NEMA_VG 1
+    #else
+        #define LV_USE_NEMA_LIB LV_NEMA_LIB_M33_REVC
+        #define LV_USE_NEMA_VG 0
+    #endif
     #if LV_USE_NEMA_HAL == LV_NEMA_HAL_STM32
         #define LV_NEMA_STM32_HAL_INCLUDE <stm32u5xx_hal.h>
     #endif
 
-    /*Enable Vector Graphics Operations. Available only if NemaVG library is present*/
-    #define LV_USE_NEMA_VG 0
     #if LV_USE_NEMA_VG
         /*Define application's resolution used for VG related buffer allocation */
-        #define LV_NEMA_GFX_MAX_RESX 800
-        #define LV_NEMA_GFX_MAX_RESY 600
+        #define LV_NEMA_GFX_MAX_RESX 480
+        #define LV_NEMA_GFX_MAX_RESY 800
     #endif
 #endif
 

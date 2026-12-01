@@ -7,7 +7,13 @@
 #define NEMA_TIMEOUT_MS 100
 #define NEMA_CL_ID_MASK 0x00ffffffU
 
+#if LV_USE_NEMA_VG
+// Stencil and command storage use the U5G9's extra SRAM bank.
+static uint32_t pool[448 * 1024 / sizeof(uint32_t)]
+    __attribute__((section(".nema_pool"), aligned(64)));
+#else
 static uint32_t pool[16 * 1024 / sizeof(uint32_t)] __attribute__((aligned(64)));
+#endif
 static GPU2D_HandleTypeDef gpu = {.Instance = GPU2D};
 static nema_ringbuffer_t ring;
 static volatile uint32_t completed_id;
@@ -60,6 +66,15 @@ void HAL_GPU2D_CommandListCpltCallback(GPU2D_HandleTypeDef* handle, uint32_t id)
 
 int32_t nema_sys_init(void)
 {
+#if LV_USE_NEMA_VG
+    __HAL_RCC_SRAM6_CLK_ENABLE();
+    __DSB();
+    // The NOLOAD section needs word writes before subword accesses if ECC is enabled.
+    for (size_t i = 0; i < sizeof(pool) / sizeof(pool[0]); i++) {
+        ((volatile uint32_t*)pool)[i] = 0;
+    }
+    __DSB();
+#endif
     __HAL_RCC_GPU2D_CLK_ENABLE();
     __HAL_RCC_DCACHE2_CLK_ENABLE();
     stop_gpu();
@@ -231,7 +246,23 @@ static int checked_nema_init(void)
     return status;
 }
 
-// LVGL ignores nema_init's error return.
+#if LV_USE_NEMA_VG
+static void checked_nema_vg_init(int width, int height)
+{
+    nema_vg_init(width, height);
+    if (nema_vg_get_error() != NEMA_VG_ERR_NO_ERROR) {
+        gpu_failed();
+    }
+}
+#endif
+
+// Stop on initialization failures before LVGL submits drawing commands.
 #define nema_init checked_nema_init
+#if LV_USE_NEMA_VG
+    #define nema_vg_init checked_nema_vg_init
+#endif
 #include <src/draw/nema_gfx/lv_draw_nema_gfx.c>
 #undef nema_init
+#if LV_USE_NEMA_VG
+    #undef nema_vg_init
+#endif

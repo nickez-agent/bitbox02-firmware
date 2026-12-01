@@ -16,8 +16,10 @@ for RRIF do not count as render overruns. A slow render can miss several deadlin
 are included, so a report spanning a transition can still show misses in the otherwise static scene.
 
 Both hardware boards use NemaGFX and DMA2D for supported drawing operations, sleeping until their
-completion interrupts. NemaGFX uses the Cortex-M33 RevC library and a 16 KiB working pool on both
-boards. Vector graphics are disabled; the spectrum scene's gradients still use software rendering.
+completion interrupts. The testboard uses NemaVG and the NemaPVG library to accelerate rounded
+gradient fills, including the spectrum bars, with a 448 KiB working pool in SRAM6. The dev-kit
+uses the Cortex-M33 RevC library and a 16 KiB pool with vector graphics disabled, so its gradients
+still render in software.
 GPU errors or timeouts stop rendering before LVGL can reuse buffers.
 
 From the repository root, build for either `testboard` or `dev-kit`:

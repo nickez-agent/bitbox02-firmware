@@ -297,7 +297,7 @@ fn main() -> Result<(), &'static str> {
         lvgl_build.file(lvgl_dir.join("src/draw/dma2d/lv_draw_dma2d_fill.c"));
         lvgl_build.file(lvgl_dir.join("src/draw/dma2d/lv_draw_dma2d_img.c"));
     }
-    if chip.is_some() {
+    if let Some(chip) = chip {
         let adapter = manifest_dir.join("nema_stm32u5.c");
         println!("cargo::rerun-if-changed={}", adapter.display());
         lvgl_build.file(adapter);
@@ -313,7 +313,16 @@ fn main() -> Result<(), &'static str> {
         ] {
             lvgl_build.file(lvgl_dir.join("src/draw/nema_gfx").join(source));
         }
-        let library = lvgl_dir.join("libs/nema_gfx/lib/core/cortex_m33_revC/gcc");
+        let core = if chip == "STM32U5G9xx" {
+            lvgl_build.file(lvgl_dir.join("src/draw/nema_gfx/lv_draw_nema_gfx_arc.c"));
+            "cortex_m33_NemaPVG"
+        } else {
+            "cortex_m33_revC"
+        };
+        let library = lvgl_dir
+            .join("libs/nema_gfx/lib/core")
+            .join(core)
+            .join("gcc");
         println!("cargo::rustc-link-search=native={}", library.display());
         println!("cargo::rustc-link-lib=static=nemagfx-float-abi-hard");
     }
