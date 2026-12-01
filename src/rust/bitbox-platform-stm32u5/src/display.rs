@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use bitbox_mcu_stm32u5::pac::{DSIHOST, LTDC, RCC, ltdc::vals::Vbr, rcc::vals::Dsisel};
+use bitbox_mcu_stm32u5::pac::{
+    self, DSIHOST, RCC, interrupt,
+    ltdc::vals::{Crrif, Vbr},
+    rcc::vals::Dsisel,
+};
 use bitbox_platform_stm32u5_sys as ffi;
 use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, Ordering};
+use cortex_m::peripheral::NVIC;
 use embassy_stm32::{Peri, gpio::Output, peripherals};
 
 pub const WIDTH: usize = 480;
@@ -61,11 +66,13 @@ fn init_clocks() -> Result<(), Error> {
 }
 
 fn reset_controllers() {
+    NVIC::mask(pac::Interrupt::LTDC);
     // Resetting the DSI host removes its PHY clock.
     RCC.ccipr2().modify(|w| w.set_dsisel(Dsisel::PLL3_P));
     cortex_m::asm::dsb();
     embassy_stm32::rcc::enable_and_reset::<peripherals::LTDC>();
     embassy_stm32::rcc::enable_and_reset::<peripherals::DSIHOST>();
+    NVIC::unpend(pac::Interrupt::LTDC);
 }
 
 #[repr(C, align(64))]
@@ -270,10 +277,22 @@ impl Display {
 
 struct Ltdc(ffi::LTDC_HandleTypeDef);
 
+static RELOAD_COMPLETE: AtomicBool = AtomicBool::new(false);
+
+#[interrupt]
+fn LTDC() {
+    if pac::LTDC.ier().read().rrie() && pac::LTDC.isr().read().rrif() {
+        pac::LTDC.ier().modify(|w| w.set_rrie(false));
+        pac::LTDC.icr().write(|w| w.set_crrif(Crrif::CLEAR));
+        RELOAD_COMPLETE.store(true, Ordering::Release);
+        cortex_m::asm::sev();
+    }
+}
+
 impl Ltdc {
     fn new(framebuffer: u32) -> Result<Self, Error> {
         let mut handle = ffi::LTDC_HandleTypeDef {
-            Instance: LTDC.as_ptr().cast(),
+            Instance: pac::LTDC.as_ptr().cast(),
             Init: ffi::LTDC_InitTypeDef {
                 HSPolarity: ffi::LTDC_HSPOLARITY_AL,
                 VSPolarity: ffi::LTDC_VSPOLARITY_AL,
@@ -310,6 +329,12 @@ impl Ltdc {
                 "LTDC layer configuration",
             )?;
         }
+        // HAL enables error interrupts; this handler only services reload completion.
+        pac::LTDC.ier().write(|w| w.0 = 0);
+        pac::LTDC.icr().write(|w| w.set_crrif(Crrif::CLEAR));
+        RELOAD_COMPLETE.store(false, Ordering::Relaxed);
+        NVIC::unpend(pac::Interrupt::LTDC);
+        unsafe { NVIC::unmask(pac::Interrupt::LTDC) };
         Ok(Self(handle))
     }
 
@@ -321,15 +346,31 @@ impl Ltdc {
                 "LTDC framebuffer address",
             )
         }?;
-        LTDC.srcr().write(|w| w.set_vbr(Vbr::RELOAD));
+        critical_section::with(|_| {
+            pac::LTDC.icr().write(|w| w.set_crrif(Crrif::CLEAR));
+            RELOAD_COMPLETE.store(false, Ordering::Relaxed);
+            pac::LTDC.ier().modify(|w| w.set_rrie(true));
+            pac::LTDC.srcr().write(|w| w.set_vbr(Vbr::RELOAD));
+        });
         let start = unsafe { ffi::HAL_GetTick() };
         // The renderer must not reuse the old front buffer until the address has latched.
-        while LTDC.srcr().read().vbr() == Vbr::RELOAD {
+        while !RELOAD_COMPLETE.load(Ordering::Acquire) {
             if unsafe { ffi::HAL_GetTick() }.wrapping_sub(start) >= 100 {
                 return Err(Error::Timeout("LTDC vertical blanking"));
             }
+            // The ISR's SEV also covers completion between the check and WFE.
+            // SysTick wakes us to enforce the timeout if the display stops.
+            cortex_m::asm::wfe();
         }
         Ok(())
+    }
+}
+
+impl Drop for Ltdc {
+    fn drop(&mut self) {
+        NVIC::mask(pac::Interrupt::LTDC);
+        pac::LTDC.ier().write(|w| w.0 = 0);
+        NVIC::unpend(pac::Interrupt::LTDC);
     }
 }
 
@@ -460,9 +501,9 @@ impl Dsi {
         );
         log::info!(
             "LTDC status: ISR={:#x}, CPSR={:#x}, framebuffer={:#x}",
-            LTDC.isr().read().0,
-            LTDC.cpsr().read().0,
-            LTDC.layer(0).cfbar().read().0,
+            pac::LTDC.isr().read().0,
+            pac::LTDC.cpsr().read().0,
+            pac::LTDC.layer(0).cfbar().read().0,
         );
     }
 

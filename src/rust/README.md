@@ -4,6 +4,9 @@ The temporary default `screen-demo` feature in `bitbox03-firmware` replaces wall
 a display showcase. Spectrum, precision, and orbit scenes cycle every ten seconds; tap anywhere
 to advance. The demo does not initialize a wallet or run the USB wallet service.
 
+Animation follows display presentation: LTDC's vertical-blank reload interrupt on hardware,
+and vsync in the desktop preview. Missed frames are skipped using elapsed time.
+
 From the repository root, build for either `testboard` or `dev-kit`:
 
 ```sh

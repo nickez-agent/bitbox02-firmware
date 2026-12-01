@@ -36,7 +36,7 @@ use glutin::context::{
     ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext,
 };
 use glutin::display::{GetGlDisplay, GlDisplay};
-use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, WindowSurface};
+use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
 use glutin_winit::DisplayBuilder;
 
 use tracing::{debug, error, info};
@@ -417,6 +417,11 @@ impl App {
             .make_current(&surface)
             .unwrap();
 
+        if self.screen_demo_enabled {
+            surface
+                .set_swap_interval(&gl_context, SwapInterval::Wait(NonZeroU32::new(1).unwrap()))?;
+        }
+
         let renderer =
             unsafe { OpenGl::new_from_function_cstr(|s| gl_display.get_proc_address(s).cast()) }
                 .expect("Cannot create renderer");
@@ -514,6 +519,10 @@ impl ApplicationHandler<UserEvent> for App {
                 return;
             }
             WindowEvent::RedrawRequested => {
+                if let Some(demo) = &mut self.screen_demo {
+                    lvgl::timer::handler();
+                    demo.update(get_current_time_ms());
+                }
                 if let Some(surface) = &mut self.surface
                     && let Some(canvas) = &mut self.canvas
                     && let Some(gl_context) = &mut self.gl_context
@@ -588,7 +597,13 @@ impl ApplicationHandler<UserEvent> for App {
                     framebuffer.present(canvas, screen_x, screen_y, screen_width, screen_height);
 
                     canvas.flush_to_surface(&());
+                    if self.screen_demo_enabled {
+                        window.pre_present_notify();
+                    }
                     surface.swap_buffers(gl_context).unwrap();
+                    if self.screen_demo_enabled {
+                        window.request_redraw();
+                    }
                 }
             }
             WindowEvent::Resized(PhysicalSize { width, height }) => {
@@ -658,16 +673,10 @@ impl ApplicationHandler<UserEvent> for App {
         }
     }
 
-    // Since the firmware code is very non-threadsafe all firmware code is called from user events
-    // in the main thread.
+    // Firmware code is not thread-safe; all calls stay on the main event-loop thread.
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::WakeUp => {
-                if let Some(demo) = &mut self.screen_demo {
-                    demo.update(get_current_time_ms());
-                    lvgl::timer::handler();
-                    return;
-                }
                 let now_ms = self.started_at.elapsed().as_millis() as u64;
                 // Read data from TCP client
                 let mut inbound_out = self.inbound_out.take();
@@ -814,7 +823,11 @@ pub fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
-    event_loop.set_control_flow(ControlFlow::Poll);
+    event_loop.set_control_flow(if args.screen_demo {
+        ControlFlow::Wait
+    } else {
+        ControlFlow::Poll
+    });
 
     // "Accept incoming connections" thread
     thread::spawn({
@@ -878,7 +891,11 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     // Wake up main event loop
     thread::spawn({
         let el_proxy = event_loop.create_proxy();
+        let screen_demo = args.screen_demo;
         move || {
+            if screen_demo {
+                return;
+            }
             loop {
                 if el_proxy.send_event(UserEvent::WakeUp).is_err() {
                     // Event loop has quit

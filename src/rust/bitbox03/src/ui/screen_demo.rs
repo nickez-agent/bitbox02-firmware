@@ -8,7 +8,6 @@ use bitbox_lvgl::{
 };
 
 const SCENE_MS: u32 = 10_000;
-const FRAME_MS: u32 = 33;
 const INK: u32 = 0x080c16;
 const WHITE: u32 = 0xf3f6ff;
 const MUTED: u32 = 0x8995ae;
@@ -38,7 +37,6 @@ pub struct ScreenDemo {
     advance: Rc<Cell<bool>>,
     scene: usize,
     started: u32,
-    last_frame: u32,
 }
 
 impl ScreenDemo {
@@ -118,7 +116,6 @@ impl ScreenDemo {
             advance,
             scene: 0,
             started: now,
-            last_frame: now.wrapping_sub(FRAME_MS),
         };
         demo.select_scene(0, now);
         demo.update(now);
@@ -126,13 +123,17 @@ impl ScreenDemo {
     }
 
     pub fn update(&mut self, now: u32) {
-        if self.advance.replace(false) || now.wrapping_sub(self.started) >= SCENE_MS {
+        if self.advance.replace(false) {
             self.select_scene((self.scene + 1) % TITLES.len(), now);
+        } else {
+            let elapsed = now.wrapping_sub(self.started);
+            if elapsed >= SCENE_MS {
+                self.select_scene(
+                    (self.scene + (elapsed / SCENE_MS) as usize) % TITLES.len(),
+                    now.wrapping_sub(elapsed % SCENE_MS),
+                );
+            }
         }
-        if now.wrapping_sub(self.last_frame) < FRAME_MS {
-            return;
-        }
-        self.last_frame = now;
         let elapsed = now.wrapping_sub(self.started);
         let phase = (elapsed * 1024 / 6000) as i32;
         match self.scene {
@@ -163,12 +164,13 @@ impl ScreenDemo {
             _ => {}
         }
         self.progress[self.scene].set_width((128 * elapsed / SCENE_MS).max(1) as i32);
+        // Presentation waits for the display; elapsed time skips missed animation frames.
+        self.display.refresh_now();
     }
 
     fn select_scene(&mut self, scene: usize, now: u32) {
         self.scene = scene;
         self.started = now;
-        self.last_frame = now.wrapping_sub(FRAME_MS);
         self.title.set_text_static(Some(TITLES[scene]));
         self.caption.set_text_static(Some(CAPTIONS[scene]));
         self.chapter.set_text_static(Some(CHAPTERS[scene]));
@@ -204,10 +206,10 @@ fn build_scene(root: &LvObj, scene: usize) -> Vec<LvObj> {
     match scene {
         0 => (0..56)
             .map(|i| {
-                let color = palette(i * 1024 / 55);
-                let bar = object(root, 44 + i * 7, 40, 6, 250, color);
+                let position = i * 1024 / 55;
+                let bar = object(root, 44 + i * 7, 40, 7, 250, palette(position));
                 bar.set_style_radius(3, 0);
-                bar.set_style_bg_grad_color(lvgl::color::hex(dim(color, 36)), 0);
+                bar.set_style_bg_grad_color(lvgl::color::hex(palette(position + 128)), 0);
                 bar.set_style_bg_grad_dir(LvGradDir::LV_GRAD_DIR_VER, 0);
                 bar
             })
@@ -334,12 +336,15 @@ fn dim(color: u32, brightness: u32) -> u32 {
 }
 
 fn palette(position: i32) -> u32 {
-    let position = (position as usize).min(1023) * 4;
+    const SPECTRUM: [u32; 7] = [
+        0x00ff85, 0x00e5ff, 0x2060ff, 0x9b20ff, 0xff20bd, 0xff4920, 0xffd900,
+    ];
+    let position = (position as usize).min(1023) * (SPECTRUM.len() - 1);
     let index = position / 1024;
     let fraction = (position % 1024) as u32;
     let channel = |shift: u32| {
-        let a = (COLORS[index] >> shift) & 255;
-        let b = (COLORS[index + 1] >> shift) & 255;
+        let a = (SPECTRUM[index] >> shift) & 255;
+        let b = (SPECTRUM[index + 1] >> shift) & 255;
         (a * (1024 - fraction) + b * fraction) / 1024
     };
     (channel(16) << 16) | (channel(8) << 8) | channel(0)
@@ -357,7 +362,18 @@ fn wave(phase: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::test_util::{ScriptedTouch, lock_and_init, pump_for};
+    use crate::ui::test_util::{ScriptedTouch, coords, lock_and_init, pump_for};
+
+    fn geometry(demo: &ScreenDemo) -> Vec<[i32; 4]> {
+        demo.elements
+            .iter()
+            .chain(&demo.progress)
+            .map(|obj| {
+                let area = coords(obj);
+                [area.x1, area.y1, area.x2, area.y2]
+            })
+            .collect()
+    }
 
     #[test]
     fn test_screen_demo_navigation_and_cleanup() {
@@ -405,5 +421,44 @@ mod tests {
         assert_eq!(demo.scene, 1);
         demo.update(start.wrapping_add(SCENE_MS + 1));
         assert_eq!(demo.scene, 1);
+    }
+
+    #[test]
+    fn test_screen_demo_update_every_frame() {
+        let _lock = lock_and_init();
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), 0);
+        for now in (8..=1000).step_by(8) {
+            let previous = geometry(&demo);
+            demo.update(now);
+            assert_ne!(geometry(&demo), previous);
+        }
+    }
+
+    #[test]
+    fn test_screen_demo_update_skips_missed_frames() {
+        let _lock = lock_and_init();
+        let start = u32::MAX - 1000;
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), start);
+        for elapsed in (8..=2504).step_by(8) {
+            demo.update(start.wrapping_add(elapsed));
+        }
+        let expected = geometry(&demo);
+        drop(demo);
+
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), start);
+        demo.update(start.wrapping_add(2504));
+        assert_eq!(geometry(&demo), expected);
+
+        demo.update(start.wrapping_add(2 * SCENE_MS + 2504));
+        assert_eq!(demo.scene, 2);
+        assert_eq!(demo.started, start.wrapping_add(2 * SCENE_MS));
+        let expected = geometry(&demo);
+        drop(demo);
+
+        let mut demo = ScreenDemo::new(LvDisplay::get_default().unwrap(), start);
+        demo.update(start.wrapping_add(SCENE_MS));
+        demo.update(start.wrapping_add(2 * SCENE_MS));
+        demo.update(start.wrapping_add(2 * SCENE_MS + 2504));
+        assert_eq!(geometry(&demo), expected);
     }
 }

@@ -132,6 +132,10 @@ impl LvDisplay {
     pub fn screen_load(&self, screen: LvHandle) {
         unsafe { ffi::lv_screen_load(screen.as_ptr()) }
     }
+
+    pub fn refresh_now(&self) {
+        unsafe { ffi::lv_refr_now(self.as_ptr()) }
+    }
 }
 
 const LV_DRAW_BUFFER_ALIGNMENT: usize = crate::ffi::LV_DRAW_BUF_ALIGN as usize;
