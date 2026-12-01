@@ -18,8 +18,10 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "board.h"
+#include "dma2d.h"
 #include "dsihost.h"
 #include "flash.h"
+#include "icache.h"
 #include "ltdc.h"
 #include "gpio.h"
 

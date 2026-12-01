@@ -41,7 +41,12 @@ pub fn init() -> bitbox_platform_stm32u5::Peripherals {
         mode: embassy_stm32::rcc::HseMode::Oscillator,
     });
     config.rcc.mux.otghssel = embassy_stm32::rcc::mux::Otghssel::HSE;
-    bitbox_platform_stm32u5::init(config)
+    let peripherals = bitbox_platform_stm32u5::init(config);
+    assert_eq!(
+        unsafe { bitbox_platform_stm32u5_sys::HAL_ICACHE_Enable() },
+        bitbox_platform_stm32u5_sys::HAL_StatusTypeDef::HAL_OK,
+    );
+    peripherals
 }
 
 #[cfg(all(target_arch = "arm", target_os = "none"))]
