@@ -21,6 +21,7 @@
 #include "dma2d.h"
 #include "dsihost.h"
 #include "flash.h"
+#include "gpu2d.h"
 #include "icache.h"
 #include "ltdc.h"
 #include "gpio.h"

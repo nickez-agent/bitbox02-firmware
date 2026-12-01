@@ -297,6 +297,26 @@ fn main() -> Result<(), &'static str> {
         lvgl_build.file(lvgl_dir.join("src/draw/dma2d/lv_draw_dma2d_fill.c"));
         lvgl_build.file(lvgl_dir.join("src/draw/dma2d/lv_draw_dma2d_img.c"));
     }
+    if chip.is_some() {
+        let adapter = manifest_dir.join("nema_stm32u5.c");
+        println!("cargo::rerun-if-changed={}", adapter.display());
+        lvgl_build.file(adapter);
+        for source in [
+            "lv_draw_nema_gfx_border.c",
+            "lv_draw_nema_gfx_fill.c",
+            "lv_draw_nema_gfx_img.c",
+            "lv_draw_nema_gfx_label.c",
+            "lv_draw_nema_gfx_layer.c",
+            "lv_draw_nema_gfx_line.c",
+            "lv_draw_nema_gfx_triangle.c",
+            "lv_draw_nema_gfx_utils.c",
+        ] {
+            lvgl_build.file(lvgl_dir.join("src/draw/nema_gfx").join(source));
+        }
+        let library = lvgl_dir.join("libs/nema_gfx/lib/core/cortex_m33_revC/gcc");
+        println!("cargo::rustc-link-search=native={}", library.display());
+        println!("cargo::rustc-link-lib=static=nemagfx-float-abi-hard");
+    }
     for flag in &cflags {
         lvgl_build.flag(flag);
     }

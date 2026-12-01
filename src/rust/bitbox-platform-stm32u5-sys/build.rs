@@ -11,6 +11,7 @@ const ST_SOURCES: &[&str] = &[
     "Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal_dma2d.c",
     "Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal_dsi.c",
     "Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal_icache.c",
+    "Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal_gpu2d.c",
     "Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal_ltdc.c",
     "Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal_cortex.c",
     "Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal_flash.c",

@@ -15,8 +15,10 @@ average/maximum render and swap-wait times in microseconds. Idle refresh attempt
 for RRIF do not count as render overruns. A slow render can miss several deadlines; scene changes
 are included, so a report spanning a transition can still show misses in the otherwise static scene.
 
-Both hardware boards use DMA2D for supported fills and image copies/blends, sleeping until its
-completion interrupt. Rounded shapes, gradients, and text still use the software renderer.
+Both hardware boards use NemaGFX and DMA2D for supported drawing operations, sleeping until their
+completion interrupts. NemaGFX uses the Cortex-M33 RevC library and a 16 KiB working pool on both
+boards. Vector graphics are disabled; the spectrum scene's gradients still use software rendering.
+GPU errors or timeouts stop rendering before LVGL can reuse buffers.
 
 From the repository root, build for either `testboard` or `dev-kit`:
 

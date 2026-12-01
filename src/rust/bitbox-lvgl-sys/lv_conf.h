@@ -20,7 +20,11 @@
    COLOR SETTINGS
  *====================*/
 
-#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_XRGB8888
+#ifdef BITBOX_LVGL_STM32U5
+    #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
+#else
+    #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_XRGB8888
+#endif
 
 /*=========================
    STDLIB WRAPPER SETTINGS
@@ -220,13 +224,18 @@
 #endif
 
 /*Use TSi's aka (Think Silicon) NemaGFX */
-#define LV_USE_NEMA_GFX 0
+#if defined(BITBOX_LVGL_STM32U5)
+    #define LV_USE_NEMA_GFX 1
+#else
+    #define LV_USE_NEMA_GFX 0
+#endif
 
 #if LV_USE_NEMA_GFX
     /** Select which NemaGFX HAL to use. Possible options:
      * - LV_NEMA_HAL_CUSTOM
      * - LV_NEMA_HAL_STM32 */
     #define LV_USE_NEMA_HAL LV_NEMA_HAL_CUSTOM
+    #define LV_USE_NEMA_LIB LV_NEMA_LIB_M33_REVC
     #if LV_USE_NEMA_HAL == LV_NEMA_HAL_STM32
         #define LV_NEMA_STM32_HAL_INCLUDE <stm32u5xx_hal.h>
     #endif
