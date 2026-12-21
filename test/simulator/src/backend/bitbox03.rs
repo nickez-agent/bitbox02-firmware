@@ -2,6 +2,7 @@
 
 mod hal;
 mod touch;
+pub(crate) use touch::Gesture;
 
 use super::Geometry;
 use bitbox_hal::Hal;
@@ -327,7 +328,10 @@ impl Backend {
     }
 
     pub fn process_screen(&mut self, _now: Instant) -> std::io::Result<()> {
-        if let (Some(input), Some(touchscreen)) = (&mut self.touch_input, &mut self.touchscreen) {
+        // Let the firmware react to the previous gesture before LVGL reads another one.
+        if let (Some(input), Some(touchscreen)) = (&mut self.touch_input, &mut self.touchscreen)
+            && !touchscreen.has_pending_transition()
+        {
             input.poll(|event| touchscreen.push(event))?;
         }
         // LVGL reads the touchscreen on a timer, even when frames run back to back.

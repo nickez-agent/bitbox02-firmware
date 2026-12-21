@@ -6,20 +6,15 @@ mod core;
 mod graphical;
 mod headless;
 mod input_socket;
+mod keyboard;
 mod signals;
 mod tcp;
 #[cfg(test)]
 mod tests;
 
-use bitbox_hal::ui::log::TARGET as SCREEN_TARGET;
 use clap::Parser;
 use std::error::Error;
-use tracing_subscriber::{
-    EnvFilter,
-    filter::{LevelFilter, filter_fn},
-    fmt,
-    prelude::*,
-};
+use tracing_subscriber::{EnvFilter, filter::LevelFilter};
 
 const EDITION: &str = if cfg!(feature = "edition-btc-only") {
     "btc-only"
@@ -43,7 +38,7 @@ pub struct Args {
     #[arg(long, requires = "nogui")]
     tickless: bool,
 
-    /// Listen for JSON Lines input (accept, reject, or device gestures) on this localhost TCP port.
+    /// Listen for JSON Lines input (screen actions or device gestures) on this localhost TCP port.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
     input_port: Option<u16>,
 
@@ -92,16 +87,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             .with_default_directive(LevelFilter::INFO.into())
             .from_env_lossy()
     };
-    let screens = actions::ScreenLayer { quiet: args.quiet }
-        .with_filter(filter_fn(|meta| meta.target() == SCREEN_TARGET));
-    let diagnostics = fmt::layer()
+    tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
-        .with_filter(filter_fn(|meta| meta.target() != SCREEN_TARGET))
-        .with_filter(filter);
-    tracing_subscriber::registry()
-        .with(screens)
-        .with(diagnostics)
+        .with_env_filter(filter)
         .init();
+    actions::init(args.quiet);
     signals::install()?;
     tracing::info!("{} {EDITION} simulator ({PROFILE})", backend::NAME);
     if args.nogui {

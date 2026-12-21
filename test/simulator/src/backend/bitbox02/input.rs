@@ -2,16 +2,17 @@
 
 use bitbox02::event::{emit_event, event_slider_data_t, event_t, event_types};
 use serde::Deserialize;
+use std::collections::VecDeque;
 use std::io;
 use std::os::fd::RawFd;
 use std::time::{Duration, Instant};
 
-use crate::actions::{Action, InputEvent, Prompt};
+use crate::actions::Prompt;
 use crate::input_socket::InputSocket;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Slider {
+pub(crate) enum Slider {
     Bottom = 0,
     Top = 1,
 }
@@ -30,9 +31,9 @@ impl Slider {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
-enum Gesture {
+pub(crate) enum Gesture {
     Tap {
         slider: Slider,
         position: u8,
@@ -60,26 +61,91 @@ fn emit_pinch(id: event_types) {
 }
 
 impl Gesture {
-    fn resolve(action: Action, prompt: Prompt) -> Self {
-        if prompt.orientation {
-            return Self::Tap {
-                slider: Slider::Bottom,
-                position: 128,
-            };
-        }
-        let position = match action {
-            Action::Accept {} if prompt.longtouch => return Self::PinchToConfirm,
-            Action::Accept {} => 240,
-            // The cancel button becomes backspace as soon as typing starts.
-            Action::Reject {} if prompt.enter_string => return Self::CancelInput,
-            Action::Reject {} => 10,
-        };
+    fn tap(slider: Slider, position: u8) -> Self {
         let slider = if super::MIRROR.load(std::sync::atomic::Ordering::Relaxed) {
-            Slider::Bottom
+            match slider {
+                Slider::Top => Slider::Bottom,
+                Slider::Bottom => Slider::Top,
+            }
         } else {
-            Slider::Top
+            slider
         };
         Self::Tap { slider, position }
+    }
+
+    pub fn accept(prompt: &Prompt) -> Self {
+        if matches!(prompt, Prompt::Orientation) {
+            Self::Tap {
+                slider: Slider::Bottom,
+                position: 128,
+            }
+        } else if prompt.longtouch() {
+            Self::PinchToConfirm
+        } else {
+            Self::tap(Slider::Top, 240)
+        }
+    }
+
+    pub fn reject(prompt: &Prompt) -> Self {
+        // The cancel button becomes backspace as soon as typing starts.
+        if matches!(prompt, Prompt::Entry { .. }) {
+            Self::CancelInput
+        } else {
+            Self::backspace()
+        }
+    }
+
+    pub fn backspace() -> Self {
+        Self::tap(Slider::Top, 10)
+    }
+
+    pub fn choose(slot: usize, _available: [bool; 3]) -> Option<Self> {
+        Some(Self::tap(Slider::Bottom, [10, 128, 240][slot]))
+    }
+
+    pub fn menu(index: usize, taps: &mut VecDeque<Self>) {
+        taps.extend(std::iter::repeat_n(Self::tap(Slider::Bottom, 240), index));
+        taps.push_back(Self::tap(Slider::Bottom, 128));
+    }
+
+    pub fn quiz(index: usize, taps: &mut VecDeque<Self>) -> Option<()> {
+        Self::menu(index, taps);
+        Some(())
+    }
+
+    pub fn review(count: usize, taps: &mut VecDeque<Self>) {
+        taps.extend(std::iter::repeat_n(
+            Self::tap(Slider::Bottom, 240),
+            count.saturating_sub(1),
+        ));
+        taps.push_back(Self::tap(Slider::Top, 210));
+    }
+
+    // Mirror the three groups in trinary_input_char.c, including its 3/2/3 split.
+    pub fn letter(letter: u8, mut alphabet: &[u8], taps: &mut VecDeque<Self>) -> Option<()> {
+        let mut index = alphabet.iter().position(|&c| c == letter)?;
+        loop {
+            let n = alphabet.len();
+            let left = if n == 8 { 3 } else { n / 3 };
+            let right = 2 * n / 3;
+            let (start, end, position) = if index < left {
+                (0, left, 10)
+            } else if index < right {
+                (left, right, 128)
+            } else {
+                (right, n, 240)
+            };
+            taps.push_back(Self::tap(Slider::Bottom, position));
+            if end - start == 1 {
+                return Some(());
+            }
+            index -= start;
+            alphabet = &alphabet[start..end];
+        }
+    }
+
+    pub fn switch_keyboard() -> Option<Self> {
+        Some(Self::tap(Slider::Top, 128))
     }
 
     fn apply(self, now: Instant) -> Option<Instant> {
@@ -103,6 +169,8 @@ impl Gesture {
                     emit_pinch(EVENT_SLIDE_RELEASED);
                 } else if let Self::Pinch { duration_ms } = self {
                     return Some(now + Duration::from_millis(duration_ms.into()));
+                } else {
+                    crate::actions::hold_until_close();
                 }
             }
         }
@@ -135,8 +203,8 @@ impl Input {
             emit_pinch(event_types::EVENT_SLIDE_RELEASED);
             self.release_at = None;
         }
-        if let Some(event) = self.socket.poll::<InputEvent<Gesture>>()?
-            && let Some(gesture) = event.gesture(Gesture::resolve)
+        if let Some(gesture) = crate::actions::next_gesture(&mut self.socket)?
+            && !crate::actions::holding()
         {
             self.release_at = gesture.apply(now);
         }
@@ -150,8 +218,7 @@ mod tests {
     use crate::backend::Backend;
     use crate::core::MNEMONIC;
     use crate::input_socket::MAX_LINE_BYTES;
-    use bitbox_hal::{Hal, Ui, memory::Language, ui::ConfirmParams};
-    use bitbox02_rust::workflow::mnemonic;
+    use bitbox_hal::{Hal, Ui, ui::ConfirmParams};
     use std::io::Write;
     use std::net::TcpStream;
     use util::bb02_async::{Task, spin};
@@ -228,8 +295,6 @@ mod tests {
 
     #[async_test::test]
     async fn test_input_poll_accept_after_pause() {
-        use tracing_subscriber::prelude::*;
-
         let mut hal = Backend::init_hal().unwrap();
         let mut input = Input::bind(0).unwrap();
         let mut client = TcpStream::connect(input.socket.addr()).unwrap();
@@ -238,11 +303,8 @@ mod tests {
             ..Default::default()
         };
         let mut confirm: Task<'_, _> = Box::pin(hal.ui().confirm(&params));
-        let subscriber =
-            tracing_subscriber::registry().with(crate::actions::ScreenLayer { quiet: true });
-        tracing::subscriber::with_default(subscriber, || {
-            assert!(spin(&mut confirm).is_pending());
-        });
+        crate::actions::init(true);
+        assert!(spin(&mut confirm).is_pending());
         client.write_all(b"{\"event\":\"accept\"}\n").unwrap();
         let start = Instant::now();
         // Skip six frames (100 ms) during the pinch.
@@ -260,16 +322,55 @@ mod tests {
     }
 
     #[async_test::test]
+    async fn test_input_poll_during_confirmation() {
+        let mut hal = Backend::init_hal().unwrap();
+        let mut input = Input::bind(0).unwrap();
+        let mut client = TcpStream::connect(input.socket.addr()).unwrap();
+        crate::actions::init(true);
+        let params = ConfirmParams {
+            longtouch: true,
+            ..Default::default()
+        };
+        let mut confirm: Task<'_, _> = Box::pin(hal.ui().confirm(&params));
+        assert!(spin(&mut confirm).is_pending());
+        client.write_all(b"{\"event\":\"accept\"}\n").unwrap();
+        let start = Instant::now();
+        for frame in 0..100 {
+            if frame == 30 {
+                client
+                    .write_all(b"{\"event\":\"tap\",\"slider\":\"bottom\",\"position\":128}\n")
+                    .unwrap();
+            }
+            input
+                .poll(start + Duration::from_millis(frame * 17))
+                .unwrap();
+            bitbox02::screen::process(true);
+            if frame == 30 {
+                assert!(crate::actions::holding());
+            }
+        }
+        assert!(matches!(spin(&mut confirm), std::task::Poll::Ready(Ok(()))));
+        assert!(!crate::actions::holding());
+        drop(confirm);
+
+        let mut confirm: Task<'_, _> = Box::pin(hal.ui().confirm(&params));
+        assert!(spin(&mut confirm).is_pending());
+        client.write_all(b"{\"event\":\"accept\"}\n").unwrap();
+        input.poll(Instant::now()).unwrap();
+        assert!(crate::actions::holding());
+        drop(confirm);
+        assert!(!crate::actions::holding());
+        bitbox02::screen::process(true);
+    }
+
+    #[async_test::test]
     async fn test_input_poll_reject_after_typing() {
         use bitbox_hal::ui::{CanCancel, EnterStringParams, UserAbort};
-        use tracing_subscriber::prelude::*;
 
         let mut hal = Backend::init_hal().unwrap();
         let mut input = Input::bind(0).unwrap();
         let mut client = TcpStream::connect(input.socket.addr()).unwrap();
-        let subscriber =
-            tracing_subscriber::registry().with(crate::actions::ScreenLayer { quiet: true });
-        let _guard = tracing::subscriber::set_default(subscriber);
+        crate::actions::init(true);
         let params = EnterStringParams {
             longtouch: true,
             pin: true,
@@ -368,83 +469,25 @@ mod tests {
         bitbox02::screen::process(true);
     }
 
-    struct TestTimer;
-
-    impl bitbox_hal::Timer for TestTimer {
-        async fn delay_for(_: Duration) {}
-    }
-
-    fn drive<T>(future: impl Future<Output = T>, taps: &str) -> T {
-        let mut task: Task<'_, T> = Box::pin(future);
-        for key in taps.chars() {
-            assert!(spin(&mut task).is_pending());
-            bitbox02::screen::process(true);
-            let (slider, position) = match key {
-                'L' => (Slider::Bottom, 10),
-                'M' => (Slider::Bottom, 128),
-                'R' => (Slider::Bottom, 240),
-                'A' => (Slider::Top, 240),
-                'C' => (Slider::Top, 210),
-                _ => panic!("unknown tap"),
-            };
-            Gesture::Tap { slider, position }.apply(Instant::now());
-        }
-        let std::task::Poll::Ready(result) = spin(&mut task) else {
-            panic!("missing tap");
-        };
-        bitbox02::screen::process(true);
-        result
-    }
-
     #[async_test::test]
-    async fn test_get_with_language() {
-        let _hal = Backend::init_hal().unwrap();
-        let mut ui = bitbox02::hal::ui::BitBox02Ui::<TestTimer>::new();
-        let mut taps = String::from("R");
-        for line in include_str!("../../../word-taps.txt").lines() {
-            taps.push_str(line.split_once(' ').unwrap().1);
-            taps.push('A');
-        }
-        taps.push_str("RRRRRRRMA");
-        for language in [Language::English, Language::German, Language::English] {
-            let mnemonic = drive(mnemonic::get_with_language(&mut ui, language), &taps)
-                .map_err(|_| ())
-                .unwrap();
-            assert_eq!(mnemonic.as_str(), MNEMONIC);
-        }
-    }
-
-    struct Random(u8);
-
-    impl bitbox_hal::Random for Random {
-        fn factory_randomness(&mut self) -> &'static [u8; 32] {
-            &[0; 32]
-        }
-
-        fn mcu_32_bytes(&mut self, out: &mut [u8; 32]) {
-            // Keep the correct word first and give each distractor a distinct index.
-            out[1] = self.0;
-            self.0 = (self.0 + 1) % 5;
-        }
-    }
-
-    #[async_test::test]
-    async fn test_show_and_confirm_mnemonic() {
+    async fn test_input_poll_show_mnemonic() {
         let mut hal = Backend::init_hal().unwrap();
+        let mut input = Input::bind(0).unwrap();
+        let mut client = TcpStream::connect(input.socket.addr()).unwrap();
+        crate::actions::init(true);
         let words: Vec<_> = MNEMONIC.split(' ').collect();
         for count in [12, 18, 24, 12] {
-            let taps = format!("A{}CA{}", "R".repeat(count - 1), "M".repeat(count));
-            drive(
-                mnemonic::show_and_confirm_mnemonic(
-                    hal.ui(),
-                    &mut Random(0),
-                    &words[..count],
-                    Language::English,
-                ),
-                &taps,
-            )
-            .map_err(|_| ())
-            .unwrap();
+            let mut review: Task<'_, _> = Box::pin(hal.ui().show_mnemonic(&words[..count]));
+            assert!(spin(&mut review).is_pending());
+            client.write_all(b"{\"event\":\"accept\"}\n").unwrap();
+            loop {
+                input.poll(Instant::now()).unwrap();
+                bitbox02::screen::process(true);
+                if !crate::actions::pending() {
+                    break;
+                }
+            }
+            assert!(matches!(spin(&mut review), std::task::Poll::Ready(Ok(()))));
         }
     }
 }
